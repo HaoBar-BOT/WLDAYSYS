@@ -226,7 +226,7 @@
 <!-- 員工編號驗證登入遮罩 -->
 <div id="loginOverlay" class="login-overlay">
   <div class="login-card">
-    <h2>請假預填統計表</h2>
+    <h2>臥龍請假預填統計表</h2>
     <p>請輸入您的員工編號（密碼）進行身分驗證</p>
     <div class="input-group">
       <label>員工編號</label>
@@ -714,7 +714,7 @@
       });
       const json = await res.json();
       if (json.status !== "ok") {
-        errEl.textContent = "❌ " + (json.message || "查無此員工編號或管理者密碼，請確認後再試。");
+        errEl.textContent = "❌ 密碼錯誤";
         return;
       }
 
@@ -744,7 +744,7 @@
 
       errEl.textContent = "❌ 驗證回應格式異常，請檢查後端設定。";
     } catch (e) {
-      errEl.textContent = "❌ 連線後端驗證失敗：" + e.message;
+      errEl.textContent = "❌ 密碼錯誤（連線後端驗證失敗：" + e.message + "）";
     } finally {
       hideToast();
     }
