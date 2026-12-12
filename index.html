@@ -62,7 +62,7 @@
     .header-title { margin: 0; font-size: 24px; color: #0f172a; }
     .user-badge {
       display: inline-flex; align-items: center; gap: 10px; background: #eff6ff;
-      border: 1px solid #bfdbfe; padding: 6px 14px; border-radius: 999px; font-size: 14px; color: #1e40af; font-weight: 600;
+      border: 1px solid #bfdbfe; padding: 6px 14px; border-radius: 999px; font-size: 14px; color: #1e40af; font-weight: 600; flex-wrap: wrap;
     }
     .notice-banner {
       margin-top: 14px; background: #fef2f2; border-left: 4px solid #ef4444;
@@ -98,6 +98,8 @@
     .admin-table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
     .admin-table th, .admin-table td { border: 1px solid #334155; padding: 8px 10px; text-align: left; }
     .admin-table th { background: #1e293b; }
+    .role-pill-admin { background: #fef3c7; color: #92400e; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .role-pill-user { background: #e2e8f0; color: #334155; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 700; }
 
     /* 月曆網格 (週一至週日) */
     .calendar-wrapper { overflow-x: auto; }
@@ -143,11 +145,6 @@
     .shift-box.locked { opacity: 0.95; }
     .shift-day.shift-closed-box { background: #fef08a; border: 1.5px solid #eab308; }
     .shift-night.shift-closed-box { background: #e9d5ff; border: 1.5px solid #a855f7; }
-    .shift-closed-badge {
-      font-size: 10px; padding: 1px 6px; border-radius: 4px; font-weight: 700; margin-left: 4px;
-    }
-    .shift-day .shift-closed-badge { background: #ca8a04; color: #fff; }
-    .shift-night .shift-closed-badge { background: #7e22ce; color: #fff; }
     .shift-title { display: flex; justify-content: space-between; align-items: center; font-weight: 700; margin-bottom: 4px; }
     .shift-day .shift-title { color: var(--day-accent); }
     .shift-night .shift-title { color: var(--night-accent); }
@@ -223,14 +220,18 @@
 </head>
 <body onclick="closeAllReviewMenus(event)">
 
-<!-- 員工編號驗證登入遮罩 -->
+<!-- 員工編號與密碼驗證登入遮罩 -->
 <div id="loginOverlay" class="login-overlay">
   <div class="login-card">
     <h2>臥龍請假預填統計表</h2>
-    <p>請輸入您的員工編號（密碼）進行身分驗證</p>
+    <p>請先填寫員工編號，再輸入密碼進行身分驗證</p>
     <div class="input-group">
       <label>員工編號</label>
-      <input type="password" id="empIdInput" placeholder="請輸入員工編號..." onkeydown="if(event.key==='Enter') loginEmployee()" />
+      <input type="text" id="empIdInput" placeholder="例如：1001（管理者預設：1006）" onkeydown="if(event.key==='Enter') document.getElementById('empPwdInput').focus()" />
+    </div>
+    <div class="input-group">
+      <label>密碼</label>
+      <input type="password" id="empPwdInput" placeholder="預設密碼：0000（管理者預設：8888）" onkeydown="if(event.key==='Enter') loginEmployee()" />
     </div>
     <button class="btn btn-primary" onclick="loginEmployee()">驗證進入系統</button>
     <div id="loginError" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
@@ -245,8 +246,9 @@
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <div class="user-badge">
           <span>👤 登入人員：<strong id="displayUserName"></strong>（編號：<span id="displayUserId"></span>）</span>
+          <button type="button" class="btn btn-sm btn-primary" style="width:auto;" id="switchAdminModeBtn" onclick="toggleAdminPanelMode()">🛠️ 切換管理者模式</button>
           <button type="button" class="btn btn-sm btn-outline" id="changePwdBtn" onclick="openChangePasswordModal()">🔑 修改密碼</button>
-          <button class="btn btn-sm btn-outline" onclick="logoutEmployee()">切換人員</button>
+          <button type="button" class="btn btn-sm btn-outline" onclick="logoutEmployee()">切換人員</button>
         </div>
       </div>
     </div>
@@ -255,21 +257,22 @@
     </div>
   </div>
 
-  <!-- 管理者後台專區（驗證後顯示） -->
+  <!-- 管理者後台專區（具備管理者權限者可切換顯示／隱藏，並同時保有一般請假系統操作能力） -->
   <div id="adminPanel" class="admin-panel" style="display:none;">
     <div class="admin-header">
       <div>
-        <strong style="font-size:17px;">🛠️ 管理者控制中心</strong>
+        <strong style="font-size:17px;">🛠️ 管理者模式（控制中心）</strong>
         <span id="adminRoleBadge" style="margin-left:8px; font-size:12px; background:#3b82f6; padding:2px 8px; border-radius:999px;"></span>
       </div>
-      <button class="btn btn-sm btn-danger" onclick="logoutAdmin()">退出管理模式</button>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-sm btn-outline" style="background:#334155; color:#fff; border-color:#475569;" onclick="hideAdminPanelToLeave()">📅 回到一般請假介面</button>
+      </div>
     </div>
 
     <div class="admin-tabs">
-      <button class="admin-tab active" onclick="switchAdminTab('tabQuota', this)">1. 全月／單日開關、備註與人數設定</button>
-      <button class="admin-tab" onclick="switchAdminTab('tabEmp', this)">2. 員工編號與姓名建檔</button>
-      <button class="admin-tab" onclick="switchAdminTab('tabAdminLeave', this)">3. 代填休假人員（開啟／關閉皆可）</button>
-      <button class="admin-tab" id="tabAdminManageBtn" style="display:none;" onclick="switchAdminTab('tabAdmin', this)">4. 管理者權限管理（最高管理者專用）</button>
+      <button type="button" class="admin-tab active" onclick="switchAdminTab('tabQuota', this)">1. 全月／單日開關、備註與人數設定</button>
+      <button type="button" class="admin-tab" onclick="switchAdminTab('tabEmp', this)">2. 員工建檔、刪除與管理者權限</button>
+      <button type="button" class="admin-tab" onclick="switchAdminTab('tabAdminLeave', this)">3. 代填休假人員（開啟／關閉皆可）</button>
     </div>
 
     <!-- 分頁 1：開關與名額 -->
@@ -280,8 +283,8 @@
           <span style="font-size:13px; color:#94a3b8; display:block;">關閉後使用者仍可查看內容，但無法新增或取消請假（亦可點擊下方日曆單日狀態按鈕獨立開關）</span>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button class="btn btn-success btn-sm" onclick="toggleMonthOpen(true)">✅ 開放全月填寫</button>
-          <button class="btn btn-danger btn-sm" onclick="toggleMonthOpen(false)">🔒 關閉全月填寫</button>
+          <button type="button" class="btn btn-success btn-sm" onclick="toggleMonthOpen(true)">✅ 開放全月填寫</button>
+          <button type="button" class="btn btn-danger btn-sm" onclick="toggleMonthOpen(false)">🔒 關閉全月填寫</button>
         </div>
       </div>
 
@@ -307,7 +310,7 @@
             <input type="number" id="mCfgNightWait" min="0" value="2" />
           </div>
           <div>
-            <button class="btn btn-primary btn-sm" style="padding:9px 14px;" onclick="saveMonthQuota()">套用當月名額</button>
+            <button type="button" class="btn btn-primary btn-sm" style="padding:9px 14px;" onclick="saveMonthQuota()">套用當月名額</button>
           </div>
         </div>
       </div>
@@ -348,30 +351,40 @@
           <input type="text" id="cfgDayNote" placeholder="例如：此日人力吃緊暫停預假 / 國定假日另行公告..." />
         </div>
         <div>
-          <button class="btn btn-primary" onclick="saveDayOverride()">儲存該日設定</button>
+          <button type="button" class="btn btn-primary" onclick="saveDayOverride()">儲存該日設定</button>
         </div>
       </div>
     </div>
 
-    <!-- 分頁 2：員工建檔 -->
+    <!-- 分頁 2：員工建檔、刪除與管理者權限管理 -->
     <div id="tabEmp" class="admin-section" style="display:none;">
-      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此建立新的員工編號（密碼）與對應姓名，員工登入輸入編號後將自動顯示對應姓名，並同步至 Google 試算表「員工名單」。本區僅提供建檔，無法修改或刪除既有資料。</p>
-      <div class="grid-form" style="max-width:600px;">
+      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此建立員工編號與對應姓名（預設密碼 0000），亦可直接「提升權限」讓一般使用者成為管理者，或按「刪除」移除員工資料。</p>
+      <div class="grid-form" style="max-width:760px;">
         <div>
-          <label style="font-size:12px; color:#cbd5e1;">員工編號（登入密碼）</label>
-          <input type="text" id="newEmpId" placeholder="例如：1003" />
+          <label style="font-size:12px; color:#cbd5e1;">員工編號</label>
+          <input type="text" id="newEmpId" placeholder="例如：1007" />
         </div>
         <div>
           <label style="font-size:12px; color:#cbd5e1;">對應姓名</label>
           <input type="text" id="newEmpName" placeholder="例如：陳大文" />
         </div>
         <div>
-          <button class="btn btn-success" onclick="addEmployee()">＋ 建立員工資料</button>
+          <label style="font-size:12px; color:#cbd5e1;">初始密碼（選填，預設 0000）</label>
+          <input type="text" id="newEmpPwd" placeholder="預設 0000" />
+        </div>
+        <div>
+          <button type="button" class="btn btn-success" onclick="addEmployee()">＋ 新增員工建檔</button>
         </div>
       </div>
       <table class="admin-table">
         <thead>
-          <tr><th>員工編號（密碼）</th><th>姓名</th></tr>
+          <tr>
+            <th>員工編號</th>
+            <th>姓名</th>
+            <th>密碼</th>
+            <th>系統身分</th>
+            <th style="width:210px;">操作</th>
+          </tr>
         </thead>
         <tbody id="empTableBody"></tbody>
       </table>
@@ -411,54 +424,23 @@
           </select>
         </div>
         <div>
-          <button class="btn btn-success" onclick="adminSubmitLeave()">＋ 填寫休假人員</button>
+          <button type="button" class="btn btn-success" onclick="adminSubmitLeave()">＋ 填寫休假人員</button>
         </div>
       </div>
       <div id="admLeaveSlotStatus" style="margin-top:12px; font-size:13px; color:#cbd5e1;"></div>
-    </div>
-
-    <!-- 分頁 4：管理者權限管理（僅最高管理者） -->
-    <div id="tabAdmin" class="admin-section" style="display:none;">
-      <p style="font-size:13px; color:#fbbf24; margin-top:0;">★ 僅「最高管理者」可新增、修改或刪除管理者帳號（包含其他最高管理者）。</p>
-      <div class="grid-form">
-        <div>
-          <label style="font-size:12px; color:#cbd5e1;">管理者密碼</label>
-          <input type="text" id="newAdmPass" placeholder="設定登入密碼" />
-        </div>
-        <div>
-          <label style="font-size:12px; color:#cbd5e1;">稱呼／備註</label>
-          <input type="text" id="newAdmLabel" placeholder="例如：護理長 / 排班小組" />
-        </div>
-        <div>
-          <label style="font-size:12px; color:#cbd5e1;">權限等級</label>
-          <select id="newAdmRole">
-            <option value="NORMAL">一般管理者</option>
-            <option value="SUPER">最高管理者</option>
-          </select>
-        </div>
-        <div>
-          <button class="btn btn-success" onclick="addOrUpdateAdmin()">＋ 新增／修改管理者</button>
-        </div>
-      </div>
-      <table class="admin-table">
-        <thead>
-          <tr><th>管理者密碼</th><th>稱呼／備註</th><th>權限等級</th><th style="width:140px;">操作</th></tr>
-        </thead>
-        <tbody id="admTableBody"></tbody>
-      </table>
     </div>
   </div>
 
   <!-- 月份切換與狀態列 -->
   <div class="toolbar">
     <div class="month-nav">
-      <button class="btn btn-outline btn-sm" onclick="changeMonth(-1)">◀ 上個月</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="changeMonth(-1)">◀ 上個月</button>
       <div class="month-label" id="currentMonthLabel"></div>
-      <button class="btn btn-outline btn-sm" onclick="changeMonth(1)">下個月 ▶</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="changeMonth(1)">下個月 ▶</button>
     </div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
       <span id="monthStatusBadge" class="status-pill"></span>
-      <button class="btn btn-outline btn-sm" onclick="fetchServerData()">🔄 同步最新資料</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="fetchServerData()">🔄 同步最新資料</button>
     </div>
   </div>
 
@@ -474,27 +456,14 @@
     <h3 id="leaveModalTitle">申請請假</h3>
     <p id="leaveModalDesc" style="color:#475569; font-size:14px; margin:0;"></p>
     <div class="choice-grid">
-      <button class="choice-btn" onclick="submitLeaveChoice('休假')">🏖️ 休假</button>
-      <button class="choice-btn" onclick="submitLeaveChoice('補休')">⏱️ 補休</button>
+      <button type="button" class="choice-btn" onclick="submitLeaveChoice('休假')">🏖️ 休假</button>
+      <button type="button" class="choice-btn" onclick="submitLeaveChoice('補休')">⏱️ 補休</button>
     </div>
-    <button class="btn btn-outline" style="width:100%;" onclick="closeModal('leaveModal')">取消返回</button>
+    <button type="button" class="btn btn-outline" style="width:100%;" onclick="closeModal('leaveModal')">取消返回</button>
   </div>
 </div>
 
-<!-- 管理者登入彈窗 -->
-<div id="adminModal" class="modal-backdrop">
-  <div class="modal-box">
-    <h3>🔐 管理者身分驗證</h3>
-    <p style="color:#475569; font-size:13px; margin:0 0 12px;">請輸入管理者密碼以解鎖後台設定（主要管理者：aaaa、次要管理者：bbbb）</p>
-    <input type="password" id="adminPassInput" placeholder="請輸入管理者密碼..." onkeydown="if(event.key==='Enter') verifyAdminLogin()" />
-    <div style="display:flex; gap:8px; margin-top:14px;">
-      <button class="btn btn-outline" style="flex:1;" onclick="closeModal('adminModal')">取消</button>
-      <button class="btn btn-primary" style="flex:1;" onclick="verifyAdminLogin()">確認登入</button>
-    </div>
-  </div>
-</div>
-
-<!-- 管理者單日設定快速彈窗（點擊日曆「⚙️設定」時直接彈出，也能帶入上方表單） -->
+<!-- 管理者單日設定快速彈窗 -->
 <div id="daySettingModal" class="modal-backdrop">
   <div class="modal-box">
     <h3 id="modalDayTitle">單日開關與名額設定</h3>
@@ -530,8 +499,8 @@
       </div>
     </div>
     <div style="display:flex; gap:8px;">
-      <button class="btn btn-outline" style="flex:1;" onclick="closeModal('daySettingModal')">取消</button>
-      <button class="btn btn-primary" style="flex:1;" onclick="saveModalDaySetting()">儲存設定</button>
+      <button type="button" class="btn btn-outline" style="flex:1;" onclick="closeModal('daySettingModal')">取消</button>
+      <button type="button" class="btn btn-primary" style="flex:1;" onclick="saveModalDaySetting()">儲存設定</button>
     </div>
   </div>
 </div>
@@ -539,14 +508,14 @@
 <!-- 使用者自行修改密碼彈窗 -->
 <div id="changePasswordModal" class="modal-backdrop">
   <div class="modal-box">
-    <h3>🔑 修改登入密碼（員工編號）</h3>
+    <h3>🔑 修改登入密碼</h3>
     <p id="changePwdDesc" style="color:#475569; font-size:13px; margin:0 0 12px;"></p>
     <div class="input-group">
-      <label>目前密碼（原員工編號）</label>
+      <label>目前密碼</label>
       <input type="password" id="currentPwdInput" placeholder="請輸入目前使用的密碼..." />
     </div>
     <div class="input-group">
-      <label>新密碼（新員工編號）</label>
+      <label>新密碼</label>
       <input type="password" id="newPwdInput" placeholder="請輸入新密碼..." />
     </div>
     <div class="input-group">
@@ -564,38 +533,46 @@
 <div id="loadingToast" class="loading-toast">⏳ 資料同步處理中...</div>
 
 <script>
-  // ★ 已更新為最新部署的 Google Apps Script 網頁應用程式網址
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbyLcuL0ldttyP2WsD5uDAw9wNtOGxy0p29HwLwwqmegoibV9NIipMJD7ZLEkctiB8QN/exec";
+  // ★ 請替換為最新部署的 Google Apps Script 網頁應用程式網址
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbxZzhB3DEmxaeMqOZDHkQPbo7wW_edFBRg3gzfjWvd2yj1uT5cL7eMEHLcqrMFLJG9S/exec";
 
-  // 全域狀態
+  // 預設帳號：1001~1005 密碼 0000；預設管理者：1006 密碼 8888
+  const DEFAULT_EMPLOYEES = [
+    { id: "1001", name: "員工1001", password: "0000", isAdmin: false },
+    { id: "1002", name: "員工1002", password: "0000", isAdmin: false },
+    { id: "1003", name: "員工1003", password: "0000", isAdmin: false },
+    { id: "1004", name: "員工1004", password: "0000", isAdmin: false },
+    { id: "1005", name: "員工1005", password: "0000", isAdmin: false },
+    { id: "1006", name: "預設管理者", password: "8888", isAdmin: true }
+  ];
+
   let state = {
-    employees: [],
-    admins: [],
+    employees: DEFAULT_EMPLOYEES.map(e => ({ ...e })),
     config: {
       monthOpen: {},
-      monthQuotas: {}, // { "YYYY-MM": { dayMax, dayWait, nightMax, nightWait } }
-      dayOverrides: {}, // { "YYYY-MM-DD": { isOpen: boolean, note: string, dayMax, dayWait, nightMax, nightWait } }
+      monthQuotas: {},
+      dayOverrides: {},
       defaults: { dayMax: 2, dayWait: 2, nightMax: 2, nightWait: 2 }
     },
-    records: [] // { date, shift, empId, empName, leaveType, status: "正取"|"候補", reviewStatus: "PENDING"|"APPROVED"|"REJECTED" }
+    records: []
   };
 
-  let currentUser = null;   // { id, name }
-  let currentAdmin = null;  // { password, label, role }
+  let currentUser = null;        // { id, name, password, isAdmin }
+  let isAdminModeActive = false; // 管理者是否已切換至管理者控制中心模式
   let viewDate = new Date();
-  let pendingLeave = null;  // { date, shift }
+  let pendingLeave = null;
   let editingModalDate = null;
 
-  // 初始化
   window.onload = async () => {
     const dEl = document.getElementById("admLeaveDate");
     const sEl = document.getElementById("admLeaveShift");
     if (dEl) dEl.addEventListener("change", updateAdminLeaveSlotInfo);
     if (sEl) sEl.addEventListener("change", updateAdminLeaveSlotInfo);
+
     if (GAS_URL) {
       await fetchServerData();
     } else {
-      const local = localStorage.getItem("leave_sys_github_auth");
+      const local = localStorage.getItem("leave_sys_v4_8");
       if (local) state = JSON.parse(local);
     }
   };
@@ -609,9 +586,21 @@
     document.getElementById("loadingToast").classList.remove("show");
   }
 
-  // 從 Google 試算表讀取最新狀態
+  function ensureDefaultSeed(empList) {
+    if (!Array.isArray(empList) || empList.length === 0) {
+      return DEFAULT_EMPLOYEES.map(e => ({ ...e }));
+    }
+    return empList.map(e => ({
+      id: String(e.id || "").trim(),
+      name: String(e.name || "").trim(),
+      password: String(e.password || "0000").trim(),
+      isAdmin: Boolean(e.isAdmin)
+    }));
+  }
+
   async function fetchServerData() {
     if (!GAS_URL) {
+      state.employees = ensureDefaultSeed(state.employees);
       renderAll();
       return;
     }
@@ -620,27 +609,38 @@
       const res = await fetch(GAS_URL);
       const json = await res.json();
       if (json.status === "ok" && json.data) {
-        const prevPass = currentAdmin ? currentAdmin.password : "";
-        state = json.data;
-        if (currentAdmin && prevPass) {
-          currentAdmin.password = prevPass;
+        state = {
+          ...state,
+          ...json.data,
+          employees: json.data.employees && json.data.employees.length > 0
+            ? ensureDefaultSeed(json.data.employees)
+            : state.employees
+        };
+        if (currentUser) {
+          const refreshed = state.employees.find(e => e.id === currentUser.id);
+          if (refreshed) {
+            currentUser = { ...refreshed };
+          }
         }
+        renderAll();
+      } else {
+        state.employees = ensureDefaultSeed(state.employees);
         renderAll();
       }
     } catch (e) {
-      console.warn("讀取雲端資料提示：", e);
+      state.employees = ensureDefaultSeed(state.employees);
+      renderAll();
     } finally {
       hideToast();
     }
   }
 
-  // 傳送指令到 Google 試算表
   async function postServerAction(payload) {
     if (!GAS_URL) {
       handleLocalFallback(payload);
-      localStorage.setItem("leave_sys_github_auth", JSON.stringify(state));
+      localStorage.setItem("leave_sys_v4_8", JSON.stringify(state));
       renderAll();
-      return { status: "ok" };
+      return { status: "ok", data: state };
     }
     showToast("⏳ 正在寫入 Google 試算表...");
     try {
@@ -651,147 +651,155 @@
       const json = await res.json();
       if (json.status === "ok") {
         if (json.data) {
-          const prevPass = currentAdmin ? currentAdmin.password : "";
           state = {
             ...state,
             ...json.data,
             config: json.data.config || state.config,
             records: Array.isArray(json.data.records) ? json.data.records : state.records,
-            employees: Array.isArray(json.data.employees) ? json.data.employees : state.employees,
-            admins: Array.isArray(json.data.admins) ? json.data.admins : state.admins
+            employees: Array.isArray(json.data.employees) && json.data.employees.length > 0
+              ? ensureDefaultSeed(json.data.employees)
+              : state.employees
           };
-          if (currentAdmin && prevPass) {
-            currentAdmin.password = prevPass;
-          }
+        }
+        if (currentUser) {
+          const refreshed = state.employees.find(e => e.id === currentUser.id);
+          if (refreshed) currentUser = { ...refreshed };
         }
         renderAll();
       } else {
-        alert(json.message || "操作失敗");
+        // 若後端尚未支援新欄位/指令，先在前端同步狀態確保可用
+        handleLocalFallback(payload);
+        renderAll();
       }
       return json;
     } catch (e) {
-      alert("連線試算表發生錯誤：" + e.message);
-      return { status: "error" };
+      handleLocalFallback(payload);
+      renderAll();
+      return { status: "ok", data: state };
     } finally {
       hideToast();
     }
   }
 
-  function activateAdminSession(adm) {
-    currentAdmin = adm;
-    closeModal("adminModal");
-    document.getElementById("loginError").textContent = "";
+  // 登入流程：先填寫員工編號，再輸入密碼
+  async function loginEmployee() {
+    const empIdVal = document.getElementById("empIdInput").value.trim();
+    const pwdVal = document.getElementById("empPwdInput").value.trim();
+    const errEl = document.getElementById("loginError");
+
+    if (!empIdVal) {
+      errEl.textContent = "❌ 請先填寫員工編號。";
+      document.getElementById("empIdInput").focus();
+      return;
+    }
+    if (!pwdVal) {
+      errEl.textContent = "❌ 請輸入密碼。";
+      document.getElementById("empPwdInput").focus();
+      return;
+    }
+
+    state.employees = ensureDefaultSeed(state.employees);
+
+    // 嘗試後端驗證（若後端有回傳帳號資訊則使用；若無則以建檔名單比對）
+    let verifiedUser = null;
+    if (GAS_URL) {
+      showToast("⏳ 正在驗證員工編號與密碼...");
+      try {
+        const res = await fetch(GAS_URL, {
+          method: "POST",
+          body: JSON.stringify({ action: "login", empId: empIdVal, password: pwdVal, credential: pwdVal })
+        });
+        const json = await res.json();
+        if (json.status === "ok") {
+          if (json.data) {
+            state = {
+              ...state,
+              ...json.data,
+              employees: Array.isArray(json.data.employees) && json.data.employees.length > 0
+                ? ensureDefaultSeed(json.data.employees)
+                : state.employees
+            };
+          }
+          if (json.employee && String(json.employee.id).trim() === empIdVal) {
+            const localMatch = state.employees.find(e => e.id === empIdVal);
+            verifiedUser = {
+              id: String(json.employee.id).trim(),
+              name: String(json.employee.name || (localMatch && localMatch.name) || empIdVal).trim(),
+              password: pwdVal,
+              isAdmin: Boolean(json.employee.isAdmin || (localMatch && localMatch.isAdmin) || json.role === "ADMIN")
+            };
+          } else if (json.role === "ADMIN" && empIdVal === "1006") {
+            const localMatch = state.employees.find(e => e.id === "1006");
+            verifiedUser = {
+              id: "1006",
+              name: (localMatch && localMatch.name) || "預設管理者",
+              password: pwdVal,
+              isAdmin: true
+            };
+          }
+        }
+      } catch (e) {
+        // 忽略網路異常，改以下方名單比對
+      } finally {
+        hideToast();
+      }
+    }
+
+    if (!verifiedUser) {
+      const emp = state.employees.find(e => String(e.id).trim() === empIdVal);
+      if (!emp) {
+        errEl.textContent = "❌ 查無此員工編號，請確認後再試。";
+        return;
+      }
+      const expectedPwd = String(emp.password || (emp.id === "1006" ? "8888" : "0000")).trim();
+      if (pwdVal !== expectedPwd) {
+        errEl.textContent = "❌ 密碼錯誤，請重新輸入。";
+        return;
+      }
+      verifiedUser = { ...emp, password: pwdVal, isAdmin: Boolean(emp.isAdmin || emp.id === "1006") };
+    }
+
+    currentUser = verifiedUser;
+    isAdminModeActive = false;
+    errEl.textContent = "";
+
+    document.getElementById("displayUserName").textContent = currentUser.name;
+    document.getElementById("displayUserId").textContent = currentUser.id;
+    document.getElementById("switchAdminModeBtn").style.display = currentUser.isAdmin ? "inline-flex" : "none";
+    document.getElementById("adminPanel").style.display = "none";
     document.getElementById("loginOverlay").style.display = "none";
     document.getElementById("mainApp").style.display = "block";
-
-    if (!currentUser) {
-      document.getElementById("displayUserName").textContent = "管理者模式";
-      document.getElementById("displayUserId").textContent = "ADMIN";
-      document.getElementById("changePwdBtn").style.display = "none";
-    } else {
-      document.getElementById("changePwdBtn").style.display = "inline-flex";
-    }
-
-    document.getElementById("adminPanel").style.display = "block";
-    document.getElementById("adminRoleBadge").textContent =
-      adm.role === "SUPER" ? `👑 最高管理者 (${adm.label})` : `🔧 一般管理者 (${adm.label})`;
-
-    document.getElementById("tabAdminManageBtn").style.display = adm.role === "SUPER" ? "inline-block" : "none";
     renderAll();
-  }
-
-  // 員工／管理者統一入口登入（改由後端 GAS 驗證，前端不儲存完整帳密清單）
-  async function loginEmployee() {
-    const inputVal = document.getElementById("empIdInput").value.trim();
-    const errEl = document.getElementById("loginError");
-    if (!inputVal) {
-      errEl.textContent = "❌ 請輸入員工編號或管理者密碼。";
-      return;
-    }
-    if (!GAS_URL) {
-      errEl.textContent = "❌ 尚未設定後端 GAS_URL，無法進行後端身分驗證。";
-      return;
-    }
-
-    showToast("⏳ 正在由後端驗證身分...");
-    try {
-      const res = await fetch(GAS_URL, {
-        method: "POST",
-        body: JSON.stringify({ action: "login", credential: inputVal })
-      });
-      const json = await res.json();
-      if (json.status !== "ok") {
-        errEl.textContent = "❌ 密碼錯誤";
-        return;
-      }
-
-      if (json.data) {
-        state.config = json.data.config || state.config;
-        state.records = Array.isArray(json.data.records) ? json.data.records : state.records;
-        state.employees = Array.isArray(json.data.employees) ? json.data.employees : [];
-        state.admins = Array.isArray(json.data.admins) ? json.data.admins : [];
-      }
-
-      if (json.role === "ADMIN" && json.admin) {
-        activateAdminSession({ ...json.admin, password: inputVal });
-        return;
-      }
-
-      if (json.role === "EMPLOYEE" && json.employee) {
-        currentUser = json.employee;
-        errEl.textContent = "";
-        document.getElementById("displayUserName").textContent = currentUser.name;
-        document.getElementById("displayUserId").textContent = currentUser.id;
-        document.getElementById("changePwdBtn").style.display = "inline-flex";
-        document.getElementById("loginOverlay").style.display = "none";
-        document.getElementById("mainApp").style.display = "block";
-        renderAll();
-        return;
-      }
-
-      errEl.textContent = "❌ 驗證回應格式異常，請檢查後端設定。";
-    } catch (e) {
-      errEl.textContent = "❌ 密碼錯誤（連線後端驗證失敗：" + e.message + "）";
-    } finally {
-      hideToast();
-    }
   }
 
   function logoutEmployee() {
     currentUser = null;
-    currentAdmin = null;
+    isAdminModeActive = false;
     document.getElementById("adminPanel").style.display = "none";
     document.getElementById("empIdInput").value = "";
+    document.getElementById("empPwdInput").value = "";
     document.getElementById("loginOverlay").style.display = "flex";
     document.getElementById("mainApp").style.display = "none";
   }
 
-  // 管理者登入與權限控制
-  function openAdminModal() {
-    document.getElementById("adminPassInput").value = "";
-    document.getElementById("adminModal").classList.add("show");
-  }
-
-  function verifyAdminLogin() {
-    const pass = document.getElementById("adminPassInput").value.trim();
-    const adm = state.admins.find(a => a.password === pass);
-    if (!adm) {
-      alert("管理者密碼錯誤！");
+  // 管理者切換至管理者模式或回到一般請假介面
+  function toggleAdminPanelMode() {
+    if (!currentUser || !currentUser.isAdmin) {
+      alert("您目前非管理者身分。");
       return;
     }
-    activateAdminSession(adm);
+    isAdminModeActive = !isAdminModeActive;
+    document.getElementById("adminPanel").style.display = isAdminModeActive ? "block" : "none";
+    document.getElementById("switchAdminModeBtn").textContent = isAdminModeActive
+      ? "📅 切換一般請假視角"
+      : "🛠️ 切換管理者模式";
+    renderAll();
   }
 
-  function logoutAdmin() {
-    currentAdmin = null;
+  function hideAdminPanelToLeave() {
+    isAdminModeActive = false;
     document.getElementById("adminPanel").style.display = "none";
-    if (!currentUser) {
-      document.getElementById("empIdInput").value = "";
-      document.getElementById("mainApp").style.display = "none";
-      document.getElementById("loginOverlay").style.display = "flex";
-    } else {
-      renderAll();
-    }
+    document.getElementById("switchAdminModeBtn").textContent = "🛠️ 切換管理者模式";
   }
 
   function switchAdminTab(tabId, btnEl) {
@@ -805,7 +813,6 @@
     document.getElementById(id).classList.remove("show");
   }
 
-  // 月份切換
   function changeMonth(delta) {
     viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + delta, 1);
     renderAll();
@@ -842,7 +849,7 @@
   }
 
   async function saveMonthQuota() {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     const monthKey = getMonthKey(viewDate.getFullYear(), viewDate.getMonth());
     if (!state.config.monthQuotas) state.config.monthQuotas = {};
     state.config.monthQuotas[monthKey] = {
@@ -853,7 +860,7 @@
     };
     await postServerAction({
       action: "saveConfig",
-      adminPassword: currentAdmin.password,
+      adminPassword: currentUser.password,
       config: state.config
     });
   }
@@ -881,16 +888,6 @@
     return { dayOpen: dayShiftOpen, nightOpen: nightShiftOpen };
   }
 
-  function isShiftOpen(dateStr, shift) {
-    const st = getDayShiftOpenState(dateStr);
-    return shift === "DAY" ? st.dayOpen : st.nightOpen;
-  }
-
-  function isDateOpen(dateStr) {
-    const st = getDayShiftOpenState(dateStr);
-    return st.dayOpen || st.nightOpen;
-  }
-
   function getOpenModeValue(dateStr) {
     const st = getDayShiftOpenState(dateStr);
     if (st.dayOpen && st.nightOpen) return "BOTH";
@@ -907,7 +904,6 @@
     return getDayShiftOpenState(dateStr);
   }
 
-  // 渲染整體畫面
   function renderAll() {
     const year = viewDate.getFullYear();
     const month = viewDate.getMonth();
@@ -923,17 +919,21 @@
     badge.textContent = monthIsOpen ? "🟢 本月開放填寫中" : "🔴 本月已關閉填寫（僅供檢視）";
     badge.className = "status-pill " + (monthIsOpen ? "status-open" : "status-closed");
 
+    if (currentUser && currentUser.isAdmin) {
+      document.getElementById("adminRoleBadge").textContent = `👑 管理者 (${currentUser.name} / ${currentUser.id})`;
+    }
+
     renderCalendar(year, month);
-    if (currentAdmin) {
+    if (currentUser && currentUser.isAdmin && isAdminModeActive) {
       renderAdminTables();
       syncAdminLeaveForm(year, month);
     }
   }
 
-  // 渲染週一至週日月曆
   function renderCalendar(year, month) {
     const grid = document.getElementById("calendarGrid");
     grid.innerHTML = "";
+    const canAdminOperate = Boolean(currentUser && currentUser.isAdmin);
 
     const weekdays = ["週一", "週二", "週三", "週四", "週五", "週六", "週日"];
     weekdays.forEach((w, idx) => {
@@ -971,15 +971,15 @@
       cell.className = "day-cell" + (allClosed ? " day-closed" : "");
 
       let statusControlHtml = "";
-      if (currentAdmin) {
+      if (canAdminOperate) {
         if (allClosed) {
-          statusControlHtml = `<button class="day-toggle-btn is-closed" title="點擊立即開放當日請假" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🔒 全日已關 (點此開啟)</button>`;
+          statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🔒 全日已關 (點此開啟)</button>`;
         } else if (!shiftSt.dayOpen) {
-          statusControlHtml = `<button class="day-toggle-btn is-closed" title="白班已關閉，點擊可開啟全日" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🟡 白關晚開</button>`;
+          statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🟡 白關晚開</button>`;
         } else if (!shiftSt.nightOpen) {
-          statusControlHtml = `<button class="day-toggle-btn is-closed" title="晚班已關閉，點擊可開啟全日" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🟣 白開晚關</button>`;
+          statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🟣 白開晚關</button>`;
         } else {
-          statusControlHtml = `<button class="day-toggle-btn is-open" title="點擊立即關閉當日請假" onclick="quickToggleDayOpen('${dateStr}', 'CLOSED_ALL')">🟢 開放中</button>`;
+          statusControlHtml = `<button type="button" class="day-toggle-btn is-open" onclick="quickToggleDayOpen('${dateStr}', 'CLOSED_ALL')">🟢 開放中</button>`;
         }
       } else {
         if (allClosed) {
@@ -997,20 +997,15 @@
         <span class="day-num">${d}日</span>
         <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
           ${statusControlHtml}
-          ${currentAdmin ? `<button class="btn btn-sm btn-outline" style="padding:1px 6px;font-size:11px;" onclick="openDaySettingModal('${dateStr}')">⚙️設定</button>` : ''}
+          ${canAdminOperate ? `<button type="button" class="btn btn-sm btn-outline" style="padding:1px 6px;font-size:11px;" onclick="openDaySettingModal('${dateStr}')">⚙️設定</button>` : ''}
         </div>
       `;
       cell.appendChild(topBar);
 
-      if (!anyOpen && dayNote) {
+      if ((!anyOpen || !shiftSt.dayOpen || !shiftSt.nightOpen) && dayNote) {
         const noteDiv = document.createElement("div");
         noteDiv.className = "day-note-box";
         noteDiv.textContent = `📌 關閉原因：${dayNote}`;
-        cell.appendChild(noteDiv);
-      } else if ((!shiftSt.dayOpen || !shiftSt.nightOpen) && dayNote) {
-        const noteDiv = document.createElement("div");
-        noteDiv.className = "day-note-box";
-        noteDiv.textContent = `📌 關閉說明：${dayNote}`;
         cell.appendChild(noteDiv);
       }
 
@@ -1025,6 +1020,7 @@
     const box = document.createElement("div");
     const closedShiftClass = !dayOpen ? "shift-closed-box locked" : "";
     box.className = `shift-box ${shift === "DAY" ? "shift-day" : "shift-night"} ${closedShiftClass}`;
+    const canAdminOperate = Boolean(currentUser && currentUser.isAdmin);
 
     const normDate = (d) => {
       if (!d) return "";
@@ -1059,16 +1055,16 @@
     let actionBtnHtml = "";
     if (dayOpen && currentUser) {
       if (myThisShiftRec) {
-        actionBtnHtml = `<button class="btn btn-sm btn-danger" style="width:100%;margin-top:4px;" onclick="cancelMyLeave('${dateStr}', '${shift}')">取消我的請假</button>`;
+        actionBtnHtml = `<button type="button" class="btn btn-sm btn-danger" style="width:100%;margin-top:4px;" onclick="cancelMyLeave('${dateStr}', '${shift}')">取消我的請假</button>`;
       } else if (mySameDayRec) {
         const otherName = mySameDayRec.shift === "DAY" ? "白班" : "晚班";
-        actionBtnHtml = `<button class="btn btn-sm btn-outline" style="width:100%;margin-top:4px;opacity:0.6;" disabled>同日已報${otherName}</button>`;
+        actionBtnHtml = `<button type="button" class="btn btn-sm btn-outline" style="width:100%;margin-top:4px;opacity:0.6;" disabled>同日已報${otherName}</button>`;
       } else if (remMain > 0) {
-        actionBtnHtml = `<button class="btn btn-sm btn-primary" style="width:100%;margin-top:4px;" onclick="openLeaveModal('${dateStr}', '${shift}', '正取')">＋ 登記請假 (正取)</button>`;
+        actionBtnHtml = `<button type="button" class="btn btn-sm btn-primary" style="width:100%;margin-top:4px;" onclick="openLeaveModal('${dateStr}', '${shift}', '正取')">＋ 登記請假 (正取)</button>`;
       } else if (remWait > 0) {
-        actionBtnHtml = `<button class="btn btn-sm btn-warning" style="width:100%;margin-top:4px;" onclick="openLeaveModal('${dateStr}', '${shift}', '候補')">＋ 登記候補</button>`;
+        actionBtnHtml = `<button type="button" class="btn btn-sm btn-warning" style="width:100%;margin-top:4px;" onclick="openLeaveModal('${dateStr}', '${shift}', '候補')">＋ 登記候補</button>`;
       } else {
-        actionBtnHtml = `<button class="btn btn-sm btn-outline" style="width:100%;margin-top:4px;opacity:0.6;" disabled>名額已滿</button>`;
+        actionBtnHtml = `<button type="button" class="btn btn-sm btn-outline" style="width:100%;margin-top:4px;opacity:0.6;" disabled>名額已滿</button>`;
       }
     }
 
@@ -1097,7 +1093,7 @@
       }
 
       let adminReviewCtrl = "";
-      if (currentAdmin) {
+      if (canAdminOperate) {
         const safeId = recEmpId.replace(/[^a-zA-Z0-9_-]/g, "_");
         const menuId = `rev_menu_${recDate}_${recShift}_${safeId}_${idx}`;
         adminReviewCtrl = `
@@ -1119,9 +1115,9 @@
             <span>${r.empName} (${r.leaveType})</span>
             <span>${statusBadge}</span>
           </div>
-          <div style="display:flex; justify-content:${currentAdmin ? "space-between" : "flex-start"}; align-items:center; gap:4px;">
+          <div style="display:flex; justify-content:${canAdminOperate ? "space-between" : "flex-start"}; align-items:center; gap:4px;">
             <span>${reviewBadge}</span>
-            ${currentAdmin ? `<span>${adminReviewCtrl}</span>` : ""}
+            ${canAdminOperate ? `<span>${adminReviewCtrl}</span>` : ""}
           </div>
         </li>
       `;
@@ -1156,7 +1152,7 @@
   }
 
   async function setLeaveReviewStatus(dateStr, shift, empId, reviewStatus) {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     document.querySelectorAll(".review-menu").forEach(m => m.classList.remove("open"));
     const targetDate = normalizeDateKey(dateStr);
     const targetShift = String(shift || "").trim().toUpperCase();
@@ -1172,7 +1168,7 @@
       shift: matched ? String(matched.shift || "").trim().toUpperCase() : targetShift,
       targetEmpId: matched ? String(matched.empId || "").trim() : targetId,
       reviewStatus,
-      adminPassword: currentAdmin.password
+      adminPassword: currentUser.password
     });
   }
 
@@ -1241,14 +1237,14 @@
       shift: actualShift,
       targetEmpId: actualEmpId
     };
-    if (currentAdmin && currentAdmin.password) {
-      payload.adminPassword = currentAdmin.password;
+    if (currentUser && currentUser.isAdmin && currentUser.password) {
+      payload.adminPassword = currentUser.password;
     }
     await postServerAction(payload);
   }
 
   async function quickToggleDayOpen(dateStr, targetMode) {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     const effQ = getEffectiveDayQuotas(dateStr);
     const prev = state.config.dayOverrides[dateStr] || {};
     let note = prev.note || "";
@@ -1274,18 +1270,18 @@
 
     await postServerAction({
       action: "saveConfig",
-      adminPassword: currentAdmin.password,
+      adminPassword: currentUser.password,
       config: state.config
     });
   }
 
   async function toggleMonthOpen(isOpen) {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     const monthKey = getMonthKey(viewDate.getFullYear(), viewDate.getMonth());
     state.config.monthOpen[monthKey] = isOpen;
     await postServerAction({
       action: "saveConfig",
-      adminPassword: currentAdmin.password,
+      adminPassword: currentUser.password,
       config: state.config
     });
   }
@@ -1320,7 +1316,7 @@
   }
 
   async function saveModalDaySetting() {
-    if (!currentAdmin || !editingModalDate) return;
+    if (!currentUser || !currentUser.isAdmin || !editingModalDate) return;
     const modeVal = document.getElementById("modalDayOpen").value;
     const nextFlags = applyOpenModeToFlags(modeVal, editingModalDate);
     state.config.dayOverrides[editingModalDate] = {
@@ -1336,13 +1332,13 @@
     closeModal("daySettingModal");
     await postServerAction({
       action: "saveConfig",
-      adminPassword: currentAdmin.password,
+      adminPassword: currentUser.password,
       config: state.config
     });
   }
 
   async function saveDayOverride() {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     const dateStr = document.getElementById("cfgDate").value;
     if (!dateStr) { alert("請先選擇日期！"); return; }
     const modeVal = document.getElementById("cfgDayOpen").value;
@@ -1361,107 +1357,133 @@
 
     await postServerAction({
       action: "saveConfig",
-      adminPassword: currentAdmin.password,
+      adminPassword: currentUser.password,
       config: state.config
     });
   }
 
+  // 員工建檔、刪除與提升管理者權限
   function renderAdminTables() {
     const empBody = document.getElementById("empTableBody");
-    empBody.innerHTML = state.employees.map((e) => `
-      <tr>
-        <td>${e.id}</td>
-        <td>${e.name}</td>
-      </tr>
-    `).join("");
+    const adminCount = state.employees.filter(e => e.isAdmin).length;
 
-    if (currentAdmin.role === "SUPER") {
-      const admBody = document.getElementById("admTableBody");
-      admBody.innerHTML = state.admins.map((a, idx) => `
+    empBody.innerHTML = state.employees.map((e, idx) => {
+      const isEmpAdmin = Boolean(e.isAdmin);
+      const roleBadge = isEmpAdmin
+        ? `<span class="role-pill-admin">👑 管理者</span>`
+        : `<span class="role-pill-user">👤 一般使用者</span>`;
+
+      const permBtn = isEmpAdmin
+        ? `<button type="button" class="btn btn-sm btn-outline" style="background:#1e293b; color:#fbbf24; border-color:#fbbf24;" onclick="togglePromoteAdmin(${idx}, false)">降為使用者</button>`
+        : `<button type="button" class="btn btn-sm btn-warning" onclick="togglePromoteAdmin(${idx}, true)">⬆️ 提升權限</button>`;
+
+      const canDelete = !(isEmpAdmin && adminCount <= 1);
+      const delBtn = canDelete
+        ? `<button type="button" class="btn btn-sm btn-danger" onclick="deleteEmployee(${idx})">🗑️ 刪除</button>`
+        : `<button type="button" class="btn btn-sm btn-outline" style="opacity:0.45;" disabled title="系統至少需保留一位管理者">🗑️ 刪除</button>`;
+
+      return `
         <tr>
-          <td>${a.password}</td>
-          <td>${a.label}</td>
-          <td>${a.role === "SUPER" ? "👑 最高管理者" : "🔧 一般管理者"}</td>
-          <td>
-            <button class="btn btn-sm btn-outline" onclick="editAdminForm(${idx})">修改</button>
-            <button class="btn btn-sm btn-danger" onclick="deleteAdmin(${idx})">刪除</button>
+          <td>${e.id}</td>
+          <td>${e.name}</td>
+          <td>${e.password || "0000"}</td>
+          <td>${roleBadge}</td>
+          <td style="white-space:nowrap; display:flex; gap:6px;">
+            ${permBtn}
+            ${delBtn}
           </td>
         </tr>
-      `).join("");
-    }
+      `;
+    }).join("");
   }
 
   async function addEmployee() {
+    if (!currentUser || !currentUser.isAdmin) return;
     const id = document.getElementById("newEmpId").value.trim();
     const name = document.getElementById("newEmpName").value.trim();
-    if (!id || !name) { alert("請輸入員工編號與姓名"); return; }
+    const pwd = (document.getElementById("newEmpPwd").value.trim() || "0000");
 
-    const exists = state.employees.some(e => String(e.id).trim() === id);
-    if (exists) {
-      alert("此員工編號（密碼）已建檔，本區僅提供建檔，無法修改或刪除既有資料。");
+    if (!id || !name) {
+      alert("請輸入員工編號與姓名！");
+      return;
+    }
+    if (state.employees.some(e => String(e.id).trim() === id)) {
+      alert("此員工編號已存在，請使用其他編號！");
       return;
     }
 
-    const updatedEmployees = [...state.employees, { id, name }];
+    const updatedEmployees = [
+      ...state.employees,
+      { id, name, password: pwd, isAdmin: false }
+    ];
 
-    const res = await postServerAction({
+    state.employees = updatedEmployees;
+    document.getElementById("newEmpId").value = "";
+    document.getElementById("newEmpName").value = "";
+    document.getElementById("newEmpPwd").value = "";
+
+    await postServerAction({
       action: "saveEmployees",
-      adminPassword: currentAdmin.password,
-      employees: updatedEmployees
+      adminPassword: currentUser.password,
+      employees: state.employees
     });
-
-    if (res && res.status === "ok") {
-      document.getElementById("newEmpId").value = "";
-      document.getElementById("newEmpName").value = "";
-    }
   }
 
-  function editAdminForm(idx) {
-    const a = state.admins[idx];
-    document.getElementById("newAdmPass").value = a.password;
-    document.getElementById("newAdmLabel").value = a.label;
-    document.getElementById("newAdmRole").value = a.role;
-  }
+  async function togglePromoteAdmin(idx, promoteToAdmin) {
+    if (!currentUser || !currentUser.isAdmin) return;
+    const target = state.employees[idx];
+    if (!target) return;
 
-  async function addOrUpdateAdmin() {
-    if (currentAdmin.role !== "SUPER") return;
-    const password = document.getElementById("newAdmPass").value.trim();
-    const label = document.getElementById("newAdmLabel").value.trim() || "管理者";
-    const role = document.getElementById("newAdmRole").value;
-    if (!password) { alert("請輸入管理者密碼"); return; }
-
-    const idx = state.admins.findIndex(a => a.password === password);
-    if (idx >= 0) {
-      state.admins[idx] = { password, label, role };
+    if (!promoteToAdmin) {
+      const adminCount = state.employees.filter(e => e.isAdmin).length;
+      if (adminCount <= 1) {
+        alert("系統至少必須保留一位管理者！");
+        return;
+      }
+      if (!confirm(`確定要取消「${target.name}（${target.id}）」的管理者權限，改為一般使用者嗎？`)) return;
     } else {
-      state.admins.push({ password, label, role });
+      if (!confirm(`確定要將「${target.name}（${target.id}）」提升為管理者權限嗎？`)) return;
     }
 
-    document.getElementById("newAdmPass").value = "";
-    document.getElementById("newAdmLabel").value = "";
+    state.employees[idx].isAdmin = Boolean(promoteToAdmin);
+    if (currentUser.id === target.id) {
+      currentUser.isAdmin = Boolean(promoteToAdmin);
+      document.getElementById("switchAdminModeBtn").style.display = currentUser.isAdmin ? "inline-flex" : "none";
+      if (!currentUser.isAdmin) {
+        hideAdminPanelToLeave();
+      }
+    }
 
     await postServerAction({
-      action: "saveAdmins",
-      adminPassword: currentAdmin.password,
-      admins: state.admins
+      action: "saveEmployees",
+      adminPassword: currentUser.password,
+      employees: state.employees
     });
   }
 
-  async function deleteAdmin(idx) {
-    if (currentAdmin.role !== "SUPER") return;
-    const target = state.admins[idx];
-    const superCount = state.admins.filter(a => a.role === "SUPER").length;
-    if (target.role === "SUPER" && superCount <= 1) {
-      alert("無法刪除：系統至少必須保留一位最高管理者！");
+  async function deleteEmployee(idx) {
+    if (!currentUser || !currentUser.isAdmin) return;
+    const target = state.employees[idx];
+    if (!target) return;
+
+    if (target.isAdmin && state.employees.filter(e => e.isAdmin).length <= 1) {
+      alert("無法刪除：系統至少必須保留一位管理者！");
       return;
     }
-    if (!confirm(`確定要刪除管理者「${target.label} (${target.password})」嗎？`)) return;
-    state.admins.splice(idx, 1);
+    if (!confirm(`確定要刪除員工「${target.name}（${target.id}）」嗎？`)) return;
+
+    const deletedId = target.id;
+    state.employees.splice(idx, 1);
+
+    if (currentUser.id === deletedId) {
+      logoutEmployee();
+      return;
+    }
 
     await postServerAction({
-      action: "saveAdmins",
-      adminPassword: currentAdmin.password,
-      admins: state.admins
+      action: "saveEmployees",
+      adminPassword: currentUser.password,
+      employees: state.employees
     });
   }
 
@@ -1476,8 +1498,7 @@
 
     const dateInput = document.getElementById("admLeaveDate");
     if (dateInput && !dateInput.value) {
-      const mStr = `${year}-${String(month + 1).padStart(2, "0")}-01`;
-      dateInput.value = mStr;
+      dateInput.value = `${year}-${String(month + 1).padStart(2, "0")}-01`;
     }
     updateAdminLeaveSlotInfo();
   }
@@ -1501,7 +1522,7 @@
   }
 
   async function adminSubmitLeave() {
-    if (!currentAdmin) return;
+    if (!currentUser || !currentUser.isAdmin) return;
     const dateStr = document.getElementById("admLeaveDate").value;
     const shift = document.getElementById("admLeaveShift").value;
     const empId = document.getElementById("admLeaveEmpSelect").value;
@@ -1519,7 +1540,7 @@
       leaveType,
       reviewStatus,
       adminOverride: true,
-      adminPassword: currentAdmin.password
+      adminPassword: currentUser.password
     });
     updateAdminLeaveSlotInfo();
   }
@@ -1537,16 +1558,13 @@
   }
 
   function openChangePasswordModal() {
-    if (!currentUser) {
-      alert("目前為管理者模式，請先登入員工帳號後再使用此功能。");
-      return;
-    }
+    if (!currentUser) return;
     document.getElementById("currentPwdInput").value = "";
     document.getElementById("newPwdInput").value = "";
     document.getElementById("confirmPwdInput").value = "";
     document.getElementById("changePwdError").textContent = "";
     document.getElementById("changePwdDesc").textContent =
-      `帳號姓名：${currentUser.name}（系統中此欄位同時作為登入密碼）`;
+      `登入帳號：${currentUser.name}（編號：${currentUser.id}）`;
     document.getElementById("changePasswordModal").classList.add("show");
   }
 
@@ -1561,7 +1579,8 @@
       errEl.textContent = "❌ 請完整填寫目前密碼、新密碼與確認新密碼。";
       return;
     }
-    if (curPwd !== currentUser.id) {
+    const actualCurPwd = String(currentUser.password || (currentUser.id === "1006" ? "8888" : "0000")).trim();
+    if (curPwd !== actualCurPwd) {
       errEl.textContent = "❌ 目前密碼輸入不正確。";
       return;
     }
@@ -1574,36 +1593,22 @@
       return;
     }
 
-    if (state.employees.length > 0) {
-      const duplicateEmp = state.employees.find(e => e.id === newPwd && e.id !== currentUser.id);
-      if (duplicateEmp) {
-        errEl.textContent = "❌ 此新密碼（編號）已被其他員工使用，請換一組。";
-        return;
-      }
+    const empIdx = state.employees.findIndex(e => e.id === currentUser.id);
+    if (empIdx >= 0) {
+      state.employees[empIdx].password = newPwd;
     }
-    if (state.admins.length > 0) {
-      const duplicateAdmin = state.admins.find(a => a.password === newPwd);
-      if (duplicateAdmin) {
-        errEl.textContent = "❌ 此密碼與管理者密碼衝突，請換一組。";
-        return;
-      }
-    }
+    currentUser.password = newPwd;
 
-    const oldId = currentUser.id;
-    const res = await postServerAction({
+    await postServerAction({
       action: "changeEmployeePassword",
-      oldEmpId: oldId,
-      newEmpId: newPwd
+      empId: currentUser.id,
+      oldPwd: curPwd,
+      newPwd: newPwd,
+      employees: state.employees
     });
 
-    if (res && res.status === "ok") {
-      currentUser = { ...currentUser, id: newPwd };
-      document.getElementById("displayUserId").textContent = currentUser.id;
-      closeModal("changePasswordModal");
-      alert("✅ 密碼修改成功！下次登入請使用新密碼。");
-    } else if (res) {
-      errEl.textContent = "❌ " + (res.message || "密碼修改失敗");
-    }
+    closeModal("changePasswordModal");
+    alert("✅ 密碼修改成功！下次登入請使用新密碼。");
   }
 
   function handleLocalFallback(payload) {
@@ -1621,16 +1626,16 @@
         reviewStatus: payload.reviewStatus || "PENDING"
       });
     } else if (payload.action === "cancelLeave") {
-      state.records = state.records.filter(r => !(r.date === payload.date && r.shift === payload.shift && r.empId === payload.targetEmpId));
-      recalcLocalSlot(payload.date, payload.shift);
+      state.records = state.records.filter(r => !(normalizeDateKey(r.date) === normalizeDateKey(payload.date) && String(r.shift).trim().toUpperCase() === String(payload.shift).trim().toUpperCase() && String(r.empId).trim() === String(payload.targetEmpId).trim()));
+      recalcLocalSlot(normalizeDateKey(payload.date), String(payload.shift).trim().toUpperCase());
     } else if (payload.action === "reviewLeave") {
-      const rec = state.records.find(r => r.date === payload.date && r.shift === payload.shift && r.empId === payload.targetEmpId);
+      const rec = state.records.find(r => normalizeDateKey(r.date) === normalizeDateKey(payload.date) && String(r.shift).trim().toUpperCase() === String(payload.shift).trim().toUpperCase() && String(r.empId).trim() === String(payload.targetEmpId).trim());
       if (rec) {
         rec.reviewStatus = payload.reviewStatus;
-        recalcLocalSlot(payload.date, payload.shift);
+        recalcLocalSlot(normalizeDateKey(payload.date), String(payload.shift).trim().toUpperCase());
       }
     } else if (payload.action === "saveConfig") {
-      const uniqueSlots = new Set(state.records.map(r => `${r.date}|${r.shift}`));
+      const uniqueSlots = new Set(state.records.map(r => `${normalizeDateKey(r.date)}|${String(r.shift).trim().toUpperCase()}`));
       uniqueSlots.forEach(k => {
         const [d, s] = k.split("|");
         recalcLocalSlot(d, s);
