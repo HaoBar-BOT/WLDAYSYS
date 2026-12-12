@@ -355,7 +355,7 @@
 
     <!-- 分頁 2：員工建檔 -->
     <div id="tabEmp" class="admin-section" style="display:none;">
-      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此建立員工編號與對應姓名，員工登入輸入編號後將自動顯示對應姓名，並同步至 Google 試算表「員工名單」。</p>
+      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此建立新的員工編號（密碼）與對應姓名，員工登入輸入編號後將自動顯示對應姓名，並同步至 Google 試算表「員工名單」。本區僅提供建檔，無法修改或刪除既有資料。</p>
       <div class="grid-form" style="max-width:600px;">
         <div>
           <label style="font-size:12px; color:#cbd5e1;">員工編號（登入密碼）</label>
@@ -366,12 +366,12 @@
           <input type="text" id="newEmpName" placeholder="例如：陳大文" />
         </div>
         <div>
-          <button class="btn btn-success" onclick="addEmployee()">＋ 新增／更新員工</button>
+          <button class="btn btn-success" onclick="addEmployee()">＋ 建立員工資料</button>
         </div>
       </div>
       <table class="admin-table">
         <thead>
-          <tr><th>員工編號</th><th>姓名</th><th style="width:90px;">操作</th></tr>
+          <tr><th>員工編號（密碼）</th><th>姓名</th></tr>
         </thead>
         <tbody id="empTableBody"></tbody>
       </table>
@@ -565,7 +565,7 @@
 
 <script>
   // ★ 已更新為最新部署的 Google Apps Script 網頁應用程式網址
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbyLcuL0ldttyP2WsD5uDAw9wNtOGxy0p29HwLwwqmegoibV9NIipMJD7ZLEkctiB8QN/exec";
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyrrBz0L3TJU4u9nm4iVNs1e9_ZOPE4OAjXQMXBJ3DqB145ipaC9lFshi68y5j4qCH8/exec";
 
   // 全域狀態
   let state = {
@@ -650,7 +650,20 @@
       });
       const json = await res.json();
       if (json.status === "ok") {
-        if (json.data) state = json.data;
+        if (json.data) {
+          const prevPass = currentAdmin ? currentAdmin.password : "";
+          state = {
+            ...state,
+            ...json.data,
+            config: json.data.config || state.config,
+            records: Array.isArray(json.data.records) ? json.data.records : state.records,
+            employees: Array.isArray(json.data.employees) ? json.data.employees : state.employees,
+            admins: Array.isArray(json.data.admins) ? json.data.admins : state.admins
+          };
+          if (currentAdmin && prevPass) {
+            currentAdmin.password = prevPass;
+          }
+        }
         renderAll();
       } else {
         alert(json.message || "操作失敗");
@@ -1026,19 +1039,21 @@
       }
       return s.substring(0, 10);
     };
-    const slotRecords = state.records.filter(r => normDate(r.date) === dateStr && String(r.shift).trim() === shift);
-    const activeRecords = slotRecords.filter(r => r.reviewStatus !== "REJECTED");
-    const mainCount = activeRecords.filter(r => r.status === "正取").length;
-    const waitCount = activeRecords.filter(r => r.status === "候補").length;
+    const normShift = String(shift || "").trim().toUpperCase();
+    const slotRecords = state.records.filter(r => normDate(r.date) === dateStr && String(r.shift || "").trim().toUpperCase() === normShift);
+    const activeRecords = slotRecords.filter(r => String(r.reviewStatus || "PENDING").trim().toUpperCase() !== "REJECTED");
+    const mainCount = activeRecords.filter(r => String(r.status || "").trim() === "正取").length;
+    const waitCount = activeRecords.filter(r => String(r.status || "").trim() === "候補").length;
 
     const remMain = Math.max(0, maxQuota - mainCount);
     const remWait = Math.max(0, waitQuota - waitCount);
 
-    const mySameDayRec = currentUser
-      ? state.records.find(r => normDate(r.date) === dateStr && String(r.empId).trim() === String(currentUser.id).trim() && r.reviewStatus !== "REJECTED")
+    const curUserId = currentUser ? String(currentUser.id || "").trim() : "";
+    const mySameDayRec = curUserId
+      ? state.records.find(r => normDate(r.date) === dateStr && String(r.empId || "").trim() === curUserId && String(r.reviewStatus || "PENDING").trim().toUpperCase() !== "REJECTED")
       : null;
-    const myThisShiftRec = currentUser
-      ? slotRecords.find(r => r.empId === currentUser.id && r.reviewStatus !== "REJECTED")
+    const myThisShiftRec = curUserId
+      ? slotRecords.find(r => String(r.empId || "").trim() === curUserId && String(r.reviewStatus || "PENDING").trim().toUpperCase() !== "REJECTED")
       : null;
 
     let actionBtnHtml = "";
@@ -1058,14 +1073,17 @@
     }
 
     let listHtml = `<ul class="reg-list">`;
-    slotRecords.forEach((r) => {
-      const isMe = currentUser && r.empId === currentUser.id;
-      const rev = r.reviewStatus || "PENDING";
+    slotRecords.forEach((r, idx) => {
+      const recEmpId = String(r.empId || "").trim();
+      const recShift = String(r.shift || "").trim().toUpperCase();
+      const recDate = normDate(r.date) || dateStr;
+      const isMe = Boolean(curUserId && recEmpId === curUserId);
+      const rev = String(r.reviewStatus || "PENDING").trim().toUpperCase();
       const isRejected = rev === "REJECTED";
 
       const statusBadge = isRejected
         ? ""
-        : (r.status === "正取"
+        : (String(r.status || "").trim() === "正取"
             ? `<span class="badge-status badge-main">正取</span>`
             : `<span class="badge-status badge-wait">候補</span>`);
 
@@ -1080,14 +1098,16 @@
 
       let adminReviewCtrl = "";
       if (currentAdmin) {
-        const menuId = `rev_menu_${dateStr}_${shift}_${r.empId}`;
+        const safeId = recEmpId.replace(/[^a-zA-Z0-9_-]/g, "_");
+        const menuId = `rev_menu_${recDate}_${recShift}_${safeId}_${idx}`;
         adminReviewCtrl = `
           <div class="review-wrap" onclick="event.stopPropagation()">
-            <button class="review-trigger-btn" onclick="toggleReviewMenu('${menuId}')">審核 ▾</button>
+            <button type="button" class="review-trigger-btn" onclick="toggleReviewMenu('${menuId}')">審核 ▾</button>
             <div id="${menuId}" class="review-menu">
-              <button class="opt-approve" onclick="setLeaveReviewStatus('${dateStr}', '${shift}', '${r.empId}', 'APPROVED')">✔ 准許</button>
-              <button class="opt-cancel" onclick="setLeaveReviewStatus('${dateStr}', '${shift}', '${r.empId}', 'REJECTED')">✖ 取消</button>
-              <button class="opt-reset" onclick="setLeaveReviewStatus('${dateStr}', '${shift}', '${r.empId}', 'PENDING')">↺ 回復未確認</button>
+              <button type="button" class="opt-approve" onclick="setLeaveReviewStatus('${recDate}', '${recShift}', '${recEmpId}', 'APPROVED')">✔ 准許</button>
+              <button type="button" class="opt-cancel" onclick="setLeaveReviewStatus('${recDate}', '${recShift}', '${recEmpId}', 'REJECTED')">✖ 取消</button>
+              <button type="button" class="opt-reset" onclick="setLeaveReviewStatus('${recDate}', '${recShift}', '${recEmpId}', 'PENDING')">↺ 回復未確認</button>
+              <button type="button" class="opt-cancel" onclick="cancelMyLeave('${recDate}', '${recShift}', '${recEmpId}')">🗑️ 刪除紀錄</button>
             </div>
           </div>
         `;
@@ -1139,17 +1159,17 @@
     if (!currentAdmin) return;
     document.querySelectorAll(".review-menu").forEach(m => m.classList.remove("open"));
     const targetDate = normalizeDateKey(dateStr);
-    const targetShift = String(shift || "").trim();
+    const targetShift = String(shift || "").trim().toUpperCase();
     const targetId = String(empId || "").trim();
     const matched = state.records.find(
       r => normalizeDateKey(r.date) === targetDate
-        && String(r.shift || "").trim() === targetShift
+        && String(r.shift || "").trim().toUpperCase() === targetShift
         && String(r.empId || "").trim() === targetId
     );
     await postServerAction({
       action: "reviewLeave",
       date: matched ? normalizeDateKey(matched.date) : targetDate,
-      shift: matched ? String(matched.shift || "").trim() : targetShift,
+      shift: matched ? String(matched.shift || "").trim().toUpperCase() : targetShift,
       targetEmpId: matched ? String(matched.empId || "").trim() : targetId,
       reviewStatus,
       adminPassword: currentAdmin.password
@@ -1197,23 +1217,24 @@
   }
 
   async function cancelMyLeave(dateStr, shift, overrideEmpId = null) {
+    document.querySelectorAll(".review-menu").forEach(m => m.classList.remove("open"));
     if (!confirm(`確定要取消 ${dateStr} 的請假登記嗎？取消後將由次一排位自動遞補。`)) return;
     const targetId = String(overrideEmpId || (currentUser && currentUser.id) || "").trim();
     const targetDate = normalizeDateKey(dateStr);
-    const targetShift = String(shift || "").trim();
+    const targetShift = String(shift || "").trim().toUpperCase();
     const matched = state.records.find(
       r => normalizeDateKey(r.date) === targetDate
-        && String(r.shift || "").trim() === targetShift
+        && String(r.shift || "").trim().toUpperCase() === targetShift
         && String(r.empId || "").trim() === targetId
-        && String(r.reviewStatus || "PENDING").trim() !== "REJECTED"
+        && String(r.reviewStatus || "PENDING").trim().toUpperCase() !== "REJECTED"
     ) || state.records.find(
       r => normalizeDateKey(r.date) === targetDate
-        && String(r.shift || "").trim() === targetShift
+        && String(r.shift || "").trim().toUpperCase() === targetShift
         && String(r.empId || "").trim() === targetId
     );
     const actualEmpId = matched ? String(matched.empId).trim() : targetId;
     const actualDate = matched ? normalizeDateKey(matched.date) : targetDate;
-    const actualShift = matched ? String(matched.shift).trim() : targetShift;
+    const actualShift = matched ? String(matched.shift).trim().toUpperCase() : targetShift;
     const payload = {
       action: "cancelLeave",
       date: actualDate,
@@ -1347,14 +1368,10 @@
 
   function renderAdminTables() {
     const empBody = document.getElementById("empTableBody");
-    empBody.innerHTML = state.employees.map((e, idx) => `
+    empBody.innerHTML = state.employees.map((e) => `
       <tr>
         <td>${e.id}</td>
         <td>${e.name}</td>
-        <td style="white-space:nowrap;">
-          <button class="btn btn-sm btn-outline" onclick="editEmployee(${idx})">修改</button>
-          <button class="btn btn-sm btn-danger" onclick="deleteEmployee(${idx})">刪除</button>
-        </td>
       </tr>
     `).join("");
 
@@ -1374,48 +1391,29 @@
     }
   }
 
-  function editEmployee(idx) {
-    const emp = state.employees[idx];
-    if (!emp) return;
-    document.getElementById("newEmpId").value = emp.id;
-    document.getElementById("newEmpName").value = emp.name;
-    document.getElementById("newEmpName").focus();
-  }
-
   async function addEmployee() {
     const id = document.getElementById("newEmpId").value.trim();
     const name = document.getElementById("newEmpName").value.trim();
     if (!id || !name) { alert("請輸入員工編號與姓名"); return; }
 
-    const idx = state.employees.findIndex(e => e.id === id);
-    if (idx >= 0) {
-      state.employees[idx].name = name;
-      state.records.forEach(r => {
-        if (r.empId === id) r.empName = name;
-      });
-    } else {
-      state.employees.push({ id, name });
+    const exists = state.employees.some(e => String(e.id).trim() === id);
+    if (exists) {
+      alert("此員工編號（密碼）已建檔，本區僅提供建檔，無法修改或刪除既有資料。");
+      return;
     }
 
-    document.getElementById("newEmpId").value = "";
-    document.getElementById("newEmpName").value = "";
+    const updatedEmployees = [...state.employees, { id, name }];
 
-    await postServerAction({
+    const res = await postServerAction({
       action: "saveEmployees",
       adminPassword: currentAdmin.password,
-      employees: state.employees,
-      records: state.records
+      employees: updatedEmployees
     });
-  }
 
-  async function deleteEmployee(idx) {
-    if (!confirm(`確定要刪除員工「${state.employees[idx].name}」嗎？`)) return;
-    state.employees.splice(idx, 1);
-    await postServerAction({
-      action: "saveEmployees",
-      adminPassword: currentAdmin.password,
-      employees: state.employees
-    });
+    if (res && res.status === "ok") {
+      document.getElementById("newEmpId").value = "";
+      document.getElementById("newEmpName").value = "";
+    }
   }
 
   function editAdminForm(idx) {
