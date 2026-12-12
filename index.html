@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>請假預填統計表</title>
+  <title>臥龍請假預填統計表</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -234,7 +234,6 @@
     </div>
     <button class="btn btn-primary" onclick="loginEmployee()">驗證進入系統</button>
     <div id="loginError" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
-
   </div>
 </div>
 
@@ -242,14 +241,13 @@
 <div class="container" id="mainApp" style="display:none;">
   <div class="header-box">
     <div class="header-top">
-      <h1 class="header-title">請假預填統計表</h1>
+      <h1 class="header-title">臥龍請假預填統計表</h1>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <div class="user-badge">
           <span>👤 登入人員：<strong id="displayUserName"></strong>（編號：<span id="displayUserId"></span>）</span>
           <button type="button" class="btn btn-sm btn-outline" id="changePwdBtn" onclick="openChangePasswordModal()">🔑 修改密碼</button>
           <button class="btn btn-sm btn-outline" onclick="logoutEmployee()">切換人員</button>
         </div>
-        
       </div>
     </div>
     <div class="notice-banner">
@@ -421,7 +419,7 @@
       <div id="admLeaveSlotStatus" style="margin-top:12px; font-size:13px; color:#cbd5e1;"></div>
     </div>
 
-    <!-- 分頁 3：管理者權限管理（僅最高管理者） -->
+    <!-- 分頁 4：管理者權限管理（僅最高管理者） -->
     <div id="tabAdmin" class="admin-section" style="display:none;">
       <p style="font-size:13px; color:#fbbf24; margin-top:0;">★ 僅「最高管理者」可新增、修改或刪除管理者帳號（包含其他最高管理者）。</p>
       <div class="grid-form">
@@ -570,8 +568,8 @@
 <div id="loadingToast" class="loading-toast">⏳ 資料同步處理中...</div>
 
 <script>
-  // ★ 請將下方引號內的網址替換為您部署的 Google Apps Script 網頁應用程式網址
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbx9zw0Y3uamiKkJ1gojUg_xkv75dDPAjDTwiJxawV4XsJ7GgFmAJ6XcmMBwuOaw2Su-/exec";
+  // ★ 已更新為最新部署的 Google Apps Script 網頁應用程式網址
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyrrBz0L3TJU4u9nm4iVNs1e9_ZOPE4OAjXQMXBJ3DqB145ipaC9lFshi68y5j4qCH8/exec";
 
   // 全域狀態
   let state = {
@@ -634,7 +632,7 @@
         renderAll();
       }
     } catch (e) {
-      alert("讀取雲端資料失敗，請確認 Apps Script 網址與權限設定。");
+      console.warn("讀取雲端資料提示：", e);
     } finally {
       hideToast();
     }
@@ -1023,7 +1021,6 @@
     box.className = `shift-box ${shift === "DAY" ? "shift-day" : "shift-night"} ${closedShiftClass}`;
 
     const slotRecords = state.records.filter(r => r.date === dateStr && r.shift === shift);
-    // 被管理者設為「取消 (REJECTED)」的紀錄不佔用有效名額，次位自動遞補
     const activeRecords = slotRecords.filter(r => r.reviewStatus !== "REJECTED");
     const mainCount = activeRecords.filter(r => r.status === "正取").length;
     const waitCount = activeRecords.filter(r => r.status === "候補").length;
@@ -1031,7 +1028,6 @@
     const remMain = Math.max(0, maxQuota - mainCount);
     const remWait = Math.max(0, waitQuota - waitCount);
 
-    // 檢查登入者當日是否已請過任何一班（同日限擇一，若已被管理者取消則不計）
     const mySameDayRec = currentUser
       ? state.records.find(r => r.date === dateStr && r.empId === currentUser.id && r.reviewStatus !== "REJECTED")
       : null;
@@ -1056,7 +1052,7 @@
     }
 
     let listHtml = `<ul class="reg-list">`;
-    slotRecords.forEach((r, idx) => {
+    slotRecords.forEach((r) => {
       const isMe = currentUser && r.empId === currentUser.id;
       const rev = r.reviewStatus || "PENDING";
       const isRejected = rev === "REJECTED";
@@ -1076,7 +1072,6 @@
         reviewBadge = `<span class="review-tag review-pending">待確認</span>`;
       }
 
-      // 需求 3：管理者頁面在請假者旁邊增加按鈕，按下去顯示「准許」、「取消」以及「回復至未確認前的狀態」
       let adminReviewCtrl = "";
       if (currentAdmin) {
         const menuId = `rev_menu_${dateStr}_${shift}_${r.empId}`;
@@ -1134,7 +1129,6 @@
     }
   }
 
-  // 管理者設定請假者審核狀態：APPROVED (准許) / REJECTED (取消) / PENDING (回復未確認)
   async function setLeaveReviewStatus(dateStr, shift, empId, reviewStatus) {
     if (!currentAdmin) return;
     document.querySelectorAll(".review-menu").forEach(m => m.classList.remove("open"));
@@ -1148,7 +1142,6 @@
     });
   }
 
-  // 員工點擊請假
   function openLeaveModal(dateStr, shift, expectedStatus) {
     pendingLeave = { date: dateStr, shift };
     const shiftText = shift === "DAY" ? "白班" : "晚班";
@@ -1179,7 +1172,6 @@
     });
   }
 
-  // 管理者：點擊日曆上的狀態按鈕直接切換當日開關
   async function quickToggleDayOpen(dateStr, targetMode) {
     if (!currentAdmin) return;
     const effQ = getEffectiveDayQuotas(dateStr);
@@ -1189,8 +1181,7 @@
 
     if (!nextFlags.dayOpen || !nextFlags.nightOpen) {
       const label = (!nextFlags.dayOpen && !nextFlags.nightOpen) ? "全日" : (!nextFlags.dayOpen ? "白班" : "晚班");
-      const inputNote = prompt(`即將關閉 ${dateStr} 的${label}請假填寫。
-請輸入要顯示給大家看的關閉原因備註（若無可直接按確定留空）：`, note);
+      const inputNote = prompt(`即將關閉 ${dateStr} 的${label}請假填寫。\n請輸入要顯示給大家看的關閉原因備註（若無可直接按確定留空）：`, note);
       if (inputNote === null) return;
       note = inputNote.trim();
     }
@@ -1213,7 +1204,6 @@
     });
   }
 
-  // 管理者：全月開關與單日設定
   async function toggleMonthOpen(isOpen) {
     if (!currentAdmin) return;
     const monthKey = getMonthKey(viewDate.getFullYear(), viewDate.getMonth());
@@ -1301,7 +1291,6 @@
     });
   }
 
-  // 管理者：員工名單建檔
   function renderAdminTables() {
     const empBody = document.getElementById("empTableBody");
     empBody.innerHTML = state.employees.map((e, idx) => `
@@ -1375,7 +1364,6 @@
     });
   }
 
-  // 最高管理者：新增/修改/刪除管理者
   function editAdminForm(idx) {
     const a = state.admins[idx];
     document.getElementById("newAdmPass").value = a.password;
@@ -1484,7 +1472,6 @@
     updateAdminLeaveSlotInfo();
   }
 
-  // 重新計算某日某班正取/候補（排除 REJECTED）
   function recalcLocalSlot(dateStr, shift) {
     const effQ = getEffectiveDayQuotas(dateStr);
     const maxQ = shift === "DAY" ? effQ.dayMax : effQ.nightMax;
@@ -1497,7 +1484,6 @@
     });
   }
 
-  // 使用者登入後自行修改密碼（更新員工編號並同步相關請假紀錄）
   function openChangePasswordModal() {
     if (!currentUser) {
       alert("目前為管理者模式，請先登入員工帳號後再使用此功能。");
@@ -1568,9 +1554,7 @@
     }
   }
 
-  // 本機測試備援（尚未填入 GAS_URL 時）
   function handleLocalFallback(payload) {
-    const def = state.config.defaults;
     if (payload.action === "submitLeave") {
       const emp = state.employees.find(e => e.id === payload.empId);
       if (!emp) { alert("查無此員工！"); return; }
@@ -1599,6 +1583,7 @@
         const [d, s] = k.split("|");
         recalcLocalSlot(d, s);
       });
+    }
   }
 </script>
 </body>
