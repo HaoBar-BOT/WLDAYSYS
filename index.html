@@ -1059,6 +1059,7 @@
       grid.appendChild(div);
     });
 
+    const monthIsOpen = state.config.monthOpen[getMonthKey(year, month)] !== false;
     const firstDay = new Date(year, month, 1);
     const startOffset = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
