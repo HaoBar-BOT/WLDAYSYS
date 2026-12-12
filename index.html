@@ -110,13 +110,43 @@
       background: #334155; color: #fff; text-align: center; padding: 10px 4px;
       font-weight: 700; border-radius: 8px; font-size: 14px;
     }
-    .weekday-header.weekend { background: #475569; }
-    .day-cell {
-      background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px;
-      min-height: 230px; display: flex; flex-direction: column; gap: 6px;
+    .weekday-header.weekend {
+      background: #ffe4e6; color: #9f1239; border: 1px solid #fecdd3;
     }
-    .day-cell.empty { background: #f1f5f9; border-style: dashed; min-height: 120px; }
-    .day-cell.day-closed { background: #f3f4f6; }
+    .day-cell {
+      background: #ffffff; border: 1px solid #cbd5e1; border-radius: 10px; padding: 8px;
+      min-height: 230px; display: flex; flex-direction: column; gap: 6px;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    /* 單數週（第 1、3、5 週）：清新湖水青／薄荷藍系 */
+    .day-cell.week-odd {
+      background: #f0fdfa; border-color: #99f6e4;
+    }
+    /* 雙數週（第 2、4 週）：柔和淡薰衣草／天青色系 */
+    .day-cell.week-even {
+      background: #f0f9ff; border-color: #bae6fd;
+    }
+    /* 週末（週六、週日）：清新淡紅色系 */
+    .day-cell.is-weekend {
+      background: #fff1f2; border-color: #fecdd3;
+    }
+    .day-cell.empty { background: #f8fafc; border-style: dashed; border-color: #e2e8f0; min-height: 120px; }
+    .day-cell.day-closed { background: #f1f5f9; border-color: #cbd5e1; }
+
+    /* 今天日期的清新高亮底色與徽章 */
+    .day-cell.is-today {
+      background: linear-gradient(180deg, #ecfdf5 0%, #f0fdf4 100%);
+      border: 2px solid #10b981;
+      box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+    }
+    .day-num-wrap {
+      display: inline-flex; align-items: center; gap: 5px;
+    }
+    .today-badge {
+      font-size: 10px; font-weight: 800; color: #047857;
+      background: #d1fae5; border: 1px solid #6ee7b7;
+      padding: 1px 6px; border-radius: 999px; letter-spacing: 0.3px;
+    }
     .day-top { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 4px; gap: 4px; }
     .day-num { font-weight: 800; font-size: 16px; color: #0f172a; }
     .day-closed-tag { font-size: 11px; background: #fee2e2; color: #991b1b; padding: 2px 6px; border-radius: 4px; font-weight: 700; }
@@ -953,8 +983,18 @@
       grid.appendChild(empty);
     }
 
+    const nowObj = new Date();
+    const todayStr = `${nowObj.getFullYear()}-${String(nowObj.getMonth() + 1).padStart(2, "0")}-${String(nowObj.getDate()).padStart(2, "0")}`;
+
     for (let d = 1; d <= daysInMonth; d++) {
       const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      const gridIndex = startOffset + (d - 1);
+      const colIndex = gridIndex % 7; // 0=週一 ... 5=週六, 6=週日
+      const weekNumber = Math.floor(gridIndex / 7) + 1; // 第 1, 2, 3... 週
+      const isOddWeek = weekNumber % 2 === 1;
+      const isWeekend = colIndex >= 5;
+      const isToday = dateStr === todayStr;
+
       const shiftSt = getDayShiftOpenState(dateStr);
       const anyOpen = shiftSt.dayOpen || shiftSt.nightOpen;
       const allClosed = !shiftSt.dayOpen && !shiftSt.nightOpen;
@@ -967,8 +1007,19 @@
       const nightWait = effQ.nightWait;
       const dayNote = (dayCfg.note || "").trim();
 
+      const cellClasses = ["day-cell"];
+      if (isToday) {
+        cellClasses.push("is-today");
+      } else if (allClosed) {
+        cellClasses.push("day-closed");
+      } else if (isWeekend) {
+        cellClasses.push("is-weekend");
+      } else {
+        cellClasses.push(isOddWeek ? "week-odd" : "week-even");
+      }
+
       const cell = document.createElement("div");
-      cell.className = "day-cell" + (allClosed ? " day-closed" : "");
+      cell.className = cellClasses.join(" ");
 
       let statusControlHtml = "";
       if (canAdminOperate) {
@@ -994,7 +1045,7 @@
       const topBar = document.createElement("div");
       topBar.className = "day-top";
       topBar.innerHTML = `
-        <span class="day-num">${d}日</span>
+        <span class="day-num-wrap"><span class="day-num">${d}日</span>${isToday ? `<span class="today-badge">今天</span>` : ``}</span>
         <div style="display:flex; align-items:center; gap:4px; flex-wrap:wrap; justify-content:flex-end;">
           ${statusControlHtml}
           ${canAdminOperate ? `<button type="button" class="btn btn-sm btn-outline" style="padding:1px 6px;font-size:11px;" onclick="openDaySettingModal('${dateStr}')">⚙️設定</button>` : ''}
