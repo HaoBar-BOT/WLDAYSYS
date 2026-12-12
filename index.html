@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臥龍請假預填統計表 (v4.15)</title>
+  <title>臥龍請假預填統計表 (v4.16)</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -587,7 +587,7 @@
   // ★ 請替換為最新部署的 Google Apps Script 網頁應用程式網址
   const GAS_URL = "https://script.google.com/macros/s/AKfycbyJLt6Ar4hHFrl0DrVC9rOGkOVlrGNpwgZ95mMpCkxi8vqGKbj91T3YYss8RF-9kuX2/exec";
 
-  // 預設帳號：1001~1005 密碼 0000；預設管理者：1006 密碼 8888
+  // 預設帳號：1001~1005 密碼 0000
   const DEFAULT_EMPLOYEES = [
     { id: "1001", name: "員工1001", password: "0000", isAdmin: false },
     { id: "1002", name: "員工1002", password: "0000", isAdmin: false },
@@ -989,7 +989,7 @@
 
   function getDayShiftOpenState(dateStr) {
     const monthKey = dateStr.substring(0, 7);
-    const monthOpen = state.config.monthOpen[monthKey] !== false;
+    const monthOpen = state.config.monthOpen[monthKey] === true;
     // 全月關閉優先級高於當日開啟關閉：若全月已關閉，當日／當班一律視為關閉
     if (!monthOpen) {
       return { dayOpen: false, nightOpen: false };
@@ -1076,7 +1076,7 @@
       grid.appendChild(div);
     });
 
-    const monthIsOpen = state.config.monthOpen[getMonthKey(year, month)] !== false;
+    const monthIsOpen = state.config.monthOpen[getMonthKey(year, month)] === true;
     const firstDay = new Date(year, month, 1);
     const startOffset = (firstDay.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
