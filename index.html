@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臥龍請假預填統計表</title>
+  <title>臥龍請假預填統計表 (v4.12)</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -661,6 +661,17 @@
     }));
   }
 
+    async function fetchWithTimeout_(url, options = {}, timeoutMs = 8000) {
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    try {
+      const opts = controller ? Object.assign({}, options, { signal: controller.signal }) : options;
+      return await fetch(url, opts);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   async function fetchServerData() {
     if (!GAS_URL) {
       state.employees = ensureDefaultSeed(state.employees);
@@ -669,7 +680,7 @@
     }
     showToast("⏳ 正在從 Google 試算表同步資料...");
     try {
-      const res = await fetch(GAS_URL);
+      const res = await fetchWithTimeout_(GAS_URL, {}, 8000);
       const json = await res.json();
       if (json.status === "ok" && json.data) {
         state = normalizeState_({ ...state, ...json.data });
@@ -701,10 +712,10 @@
     }
     showToast("⏳ 正在寫入 Google 試算表...");
     try {
-      const res = await fetch(GAS_URL, {
+      const res = await fetchWithTimeout_(GAS_URL, {
         method: "POST",
         body: JSON.stringify(payload)
-      });
+      }, 10000);
       const json = await res.json();
       if (json.status === "ok") {
         if (json.data) {
@@ -1073,7 +1084,7 @@
       const shiftSt = getDayShiftOpenState(dateStr);
       const anyOpen = shiftSt.dayOpen || shiftSt.nightOpen;
       const allClosed = !shiftSt.dayOpen && !shiftSt.nightOpen;
-      const dayCfg = state.config.dayOverrides[dateStr] || {};
+      const dayCfg = (state.config && state.config.dayOverrides && state.config.dayOverrides[dateStr]) || {};
       const effQ = getEffectiveDayQuotas(dateStr);
 
       const dayMax = effQ.dayMax;
