@@ -282,7 +282,7 @@
         </div>
       </div>
     </div>
-    <div class="notice-banner">
+    <div class="notice-banner" id="noticeBannerText">
       使用說明：本系統於每月不定時開放填寫次月請休假（依公告），請假順序以填寫順序為主，請假者取消由次一排位遞補
     </div>
   </div>
@@ -303,6 +303,7 @@
       <button type="button" class="admin-tab active" onclick="switchAdminTab('tabQuota', this)">1. 全月／單日開關、備註與人數設定</button>
       <button type="button" class="admin-tab" onclick="switchAdminTab('tabEmp', this)">2. 員工建檔、刪除與管理者權限</button>
       <button type="button" class="admin-tab" onclick="switchAdminTab('tabAdminLeave', this)">3. 代填休假人員（開啟／關閉皆可）</button>
+      <button type="button" class="admin-tab" onclick="switchAdminTab('tabNotice', this)">4. 使用說明內容設定</button>
     </div>
 
     <!-- 分頁 1：開關與名額 -->
@@ -459,17 +460,31 @@
       </div>
       <div id="admLeaveSlotStatus" style="margin-top:12px; font-size:13px; color:#cbd5e1;"></div>
     </div>
+
+    <!-- 分頁 4：使用說明內容設定 -->
+    <div id="tabNotice" class="admin-section" style="display:none;">
+      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此修改首頁上方「使用說明」橫幅的顯示文字，儲存後立即同步更新所有人員看到的公告內容。</p>
+      <div class="input-group" style="margin-bottom:12px;">
+        <label style="font-size:12px; color:#cbd5e1;">使用說明公告內容</label>
+        <input type="text" id="cfgNoticeText" placeholder="請輸入使用說明文字..." />
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn btn-success btn-sm" style="padding:8px 16px;" onclick="saveNoticeConfig()">💾 儲存使用說明</button>
+        <button type="button" class="btn btn-outline btn-sm" style="background:#334155; color:#fff; border-color:#475569; padding:8px 14px;" onclick="resetDefaultNotice()">↺ 還原預設說明</button>
+      </div>
+    </div>
   </div>
 
   <!-- 月份切換與狀態列 -->
   <div class="toolbar">
     <div class="month-nav">
+      <span id="monthStatusBadge" class="status-pill"></span>
       <button type="button" class="btn btn-outline btn-sm" onclick="changeMonth(-1)">◀ 上個月</button>
       <div class="month-label" id="currentMonthLabel"></div>
       <button type="button" class="btn btn-outline btn-sm" onclick="changeMonth(1)">下個月 ▶</button>
+      <button type="button" class="btn btn-outline btn-sm" onclick="goToCurrentMonth()">📍 回到當月</button>
     </div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-      <span id="monthStatusBadge" class="status-pill"></span>
       <button type="button" class="btn btn-outline btn-sm" onclick="fetchServerData()">🔄 同步最新資料</button>
     </div>
   </div>
@@ -843,8 +858,59 @@
     document.getElementById(id).classList.remove("show");
   }
 
+  const DEFAULT_NOTICE_TEXT = "使用說明：本系統於每月不定時開放填寫次月請休假（依公告），請假順序以填寫順序為主，請假者取消由次一排位遞補";
+
+  function getNoticeText() {
+    const cfgNotice = state.config && typeof state.config.noticeText === "string"
+      ? state.config.noticeText.trim()
+      : "";
+    return cfgNotice || DEFAULT_NOTICE_TEXT;
+  }
+
+  function syncNoticeUI() {
+    const txt = getNoticeText();
+    const banner = document.getElementById("noticeBannerText");
+    if (banner) banner.textContent = txt;
+    const inputEl = document.getElementById("cfgNoticeText");
+    if (inputEl && document.activeElement !== inputEl) {
+      inputEl.value = txt;
+    }
+  }
+
+  async function saveNoticeConfig() {
+    if (!currentUser || !currentUser.isAdmin) return;
+    const inputEl = document.getElementById("cfgNoticeText");
+    const val = (inputEl ? inputEl.value : "").trim() || DEFAULT_NOTICE_TEXT;
+    state.config.noticeText = val;
+    syncNoticeUI();
+    await postServerAction({
+      action: "saveConfig",
+      adminPassword: currentUser.password,
+      config: state.config
+    });
+    alert("✅ 使用說明內容已更新並儲存！");
+  }
+
+  async function resetDefaultNotice() {
+    if (!currentUser || !currentUser.isAdmin) return;
+    if (!confirm("確定要將使用說明還原為預設內容嗎？")) return;
+    state.config.noticeText = DEFAULT_NOTICE_TEXT;
+    syncNoticeUI();
+    await postServerAction({
+      action: "saveConfig",
+      adminPassword: currentUser.password,
+      config: state.config
+    });
+  }
+
   function changeMonth(delta) {
     viewDate = new Date(viewDate.getFullYear(), viewDate.getMonth() + delta, 1);
+    renderAll();
+  }
+
+  function goToCurrentMonth() {
+    const now = new Date();
+    viewDate = new Date(now.getFullYear(), now.getMonth(), 1);
     renderAll();
   }
 
@@ -898,10 +964,14 @@
   function getDayShiftOpenState(dateStr) {
     const monthKey = dateStr.substring(0, 7);
     const monthOpen = state.config.monthOpen[monthKey] !== false;
-    const dayCfg = state.config.dayOverrides[dateStr] || {};
+    // 全月關閉優先級高於當日開啟關閉：若全月已關閉，當日／當班一律視為關閉
+    if (!monthOpen) {
+      return { dayOpen: false, nightOpen: false };
+    }
 
-    let dayShiftOpen = monthOpen;
-    let nightShiftOpen = monthOpen;
+    const dayCfg = state.config.dayOverrides[dateStr] || {};
+    let dayShiftOpen = true;
+    let nightShiftOpen = true;
 
     if (dayCfg.dayOpen !== undefined) {
       dayShiftOpen = Boolean(dayCfg.dayOpen);
@@ -953,6 +1023,7 @@
       document.getElementById("adminRoleBadge").textContent = `👑 管理者 (${currentUser.name} / ${currentUser.id})`;
     }
 
+    syncNoticeUI();
     renderCalendar(year, month);
     if (currentUser && currentUser.isAdmin && isAdminModeActive) {
       renderAdminTables();
@@ -1052,6 +1123,16 @@
         </div>
       `;
       cell.appendChild(topBar);
+
+      if (!monthIsOpen) {
+        const mLockDiv = document.createElement("div");
+        mLockDiv.className = "day-note-box";
+        mLockDiv.style.background = "#fee2e2";
+        mLockDiv.style.borderColor = "#fca5a5";
+        mLockDiv.style.color = "#991b1b";
+        mLockDiv.textContent = "🔒 全月填寫已關閉（優先級高於單日設定）";
+        cell.appendChild(mLockDiv);
+      }
 
       if ((!anyOpen || !shiftSt.dayOpen || !shiftSt.nightOpen) && dayNote) {
         const noteDiv = document.createElement("div");
