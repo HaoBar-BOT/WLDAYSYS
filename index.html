@@ -631,6 +631,24 @@
     document.getElementById("loadingToast").classList.remove("show");
   }
 
+    function normalizeState_(raw) {
+    const base = raw && typeof raw === "object" ? raw : {};
+    const cfg = base.config && typeof base.config === "object" ? base.config : {};
+    return {
+      employees: Array.isArray(base.employees) && base.employees.length > 0
+        ? ensureDefaultSeed(base.employees)
+        : ensureDefaultSeed(state.employees),
+      config: {
+        monthOpen: cfg.monthOpen && typeof cfg.monthOpen === "object" ? cfg.monthOpen : {},
+        monthQuotas: cfg.monthQuotas && typeof cfg.monthQuotas === "object" ? cfg.monthQuotas : {},
+        dayOverrides: cfg.dayOverrides && typeof cfg.dayOverrides === "object" ? cfg.dayOverrides : {},
+        defaults: Object.assign({ dayMax: 2, dayWait: 2, nightMax: 2, nightWait: 2 }, cfg.defaults || {}),
+        noticeText: typeof cfg.noticeText === "string" ? cfg.noticeText : ""
+      },
+      records: Array.isArray(base.records) ? base.records : []
+    };
+  }
+
   function ensureDefaultSeed(empList) {
     if (!Array.isArray(empList) || empList.length === 0) {
       return DEFAULT_EMPLOYEES.map(e => ({ ...e }));
@@ -654,13 +672,7 @@
       const res = await fetch(GAS_URL);
       const json = await res.json();
       if (json.status === "ok" && json.data) {
-        state = {
-          ...state,
-          ...json.data,
-          employees: json.data.employees && json.data.employees.length > 0
-            ? ensureDefaultSeed(json.data.employees)
-            : state.employees
-        };
+        state = normalizeState_({ ...state, ...json.data });
         if (currentUser) {
           const refreshed = state.employees.find(e => e.id === currentUser.id);
           if (refreshed) {
@@ -696,15 +708,7 @@
       const json = await res.json();
       if (json.status === "ok") {
         if (json.data) {
-          state = {
-            ...state,
-            ...json.data,
-            config: json.data.config || state.config,
-            records: Array.isArray(json.data.records) ? json.data.records : state.records,
-            employees: Array.isArray(json.data.employees) && json.data.employees.length > 0
-              ? ensureDefaultSeed(json.data.employees)
-              : state.employees
-          };
+          state = normalizeState_({ ...state, ...json.data });
         }
         if (currentUser) {
           const refreshed = state.employees.find(e => e.id === currentUser.id);
@@ -757,13 +761,7 @@
         const json = await res.json();
         if (json.status === "ok") {
           if (json.data) {
-            state = {
-              ...state,
-              ...json.data,
-              employees: Array.isArray(json.data.employees) && json.data.employees.length > 0
-                ? ensureDefaultSeed(json.data.employees)
-                : state.employees
-            };
+            state = normalizeState_({ ...state, ...json.data });
           }
           if (json.employee && String(json.employee.id).trim() === empIdVal) {
             const localMatch = state.employees.find(e => e.id === empIdVal);
@@ -1005,22 +1003,28 @@
   }
 
   function renderAll() {
+    state = normalizeState_(state);
     const year = viewDate.getFullYear();
     const month = viewDate.getMonth();
     const monthKey = getMonthKey(year, month);
     const monthText = `${year} 年 ${month + 1} 月`;
 
-    document.getElementById("currentMonthLabel").textContent = monthText;
-    document.getElementById("adminMonthLabel").textContent = monthText;
+    const curMonthEl = document.getElementById("currentMonthLabel");
+    if (curMonthEl) curMonthEl.textContent = monthText;
+    const admMonthEl = document.getElementById("adminMonthLabel");
+    if (admMonthEl) admMonthEl.textContent = monthText;
     syncMonthQuotaInputs(monthKey);
 
     const monthIsOpen = state.config.monthOpen[monthKey] !== false;
     const badge = document.getElementById("monthStatusBadge");
-    badge.textContent = monthIsOpen ? "🟢 本月開放填寫中" : "🔴 本月已關閉填寫（僅供檢視）";
-    badge.className = "status-pill " + (monthIsOpen ? "status-open" : "status-closed");
+    if (badge) {
+      badge.textContent = monthIsOpen ? "🟢 本月開放填寫中" : "🔴 本月已關閉填寫（僅供檢視）";
+      badge.className = "status-pill " + (monthIsOpen ? "status-open" : "status-closed");
+    }
 
     if (currentUser && currentUser.isAdmin) {
-      document.getElementById("adminRoleBadge").textContent = `👑 管理者 (${currentUser.name} / ${currentUser.id})`;
+      const roleBadge = document.getElementById("adminRoleBadge");
+      if (roleBadge) roleBadge.textContent = `👑 管理者 (${currentUser.name} / ${currentUser.id})`;
     }
 
     syncNoticeUI();
