@@ -262,11 +262,11 @@
     <p>請先填寫員工編號，再輸入密碼進行身分驗證</p>
     <div class="input-group">
       <label>員工編號</label>
-      <input type="text" id="empIdInput" placeholder="例如：1001（管理者預設：1006）" onkeydown="if(event.key==='Enter') document.getElementById('empPwdInput').focus()" />
+      <input type="text" id="empIdInput" placeholder="例如：1001" onkeydown="if(event.key==='Enter') document.getElementById('empPwdInput').focus()" />
     </div>
     <div class="input-group">
       <label>密碼</label>
-      <input type="password" id="empPwdInput" placeholder="預設密碼：0000（管理者預設：8888）" onkeydown="if(event.key==='Enter') loginEmployee()" />
+      <input type="password" id="empPwdInput" placeholder="預設密碼：0000" onkeydown="if(event.key==='Enter') loginEmployee()" />
     </div>
     <button class="btn btn-primary" onclick="loginEmployee()">驗證進入系統</button>
     <div id="loginError" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
