@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臥龍請假預填統計表 (v4.16)</title>
+  <title>臥龍請假預填統計表 (v4.17)</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -310,6 +310,7 @@
       <button type="button" class="admin-tab" onclick="switchAdminTab('tabEmp', this)">2. 員工建檔、刪除與管理者權限</button>
       <button type="button" class="admin-tab" onclick="switchAdminTab('tabAdminLeave', this)">3. 代填休假人員（開啟／關閉皆可）</button>
       <button type="button" class="admin-tab" onclick="switchAdminTab('tabNotice', this)">4. 使用說明內容設定</button>
+      <button type="button" class="admin-tab" onclick="switchAdminTab('tabLeaveType', this)">5. 假別選項設定</button>
     </div>
 
     <!-- 分頁 1：開關與名額 -->
@@ -478,6 +479,29 @@
         <button type="button" class="btn btn-success btn-sm" style="padding:8px 16px;" onclick="saveNoticeConfig()">💾 儲存使用說明</button>
         <button type="button" class="btn btn-outline btn-sm" style="background:#334155; color:#fff; border-color:#475569; padding:8px 14px;" onclick="resetDefaultNotice()">↺ 還原預設說明</button>
       </div>
+    </div>
+
+    <!-- 分頁 5：假別選項設定 -->
+    <div id="tabLeaveType" class="admin-section" style="display:none;">
+      <p style="font-size:13px; color:#94a3b8; margin-top:0;">在此新增或刪除員工請假與管理者代填可選用的假別選項。若某假別被刪除，既有請假紀錄若已無對應假別可選，前台將顯示「不明」。</p>
+      <div class="grid-form" style="max-width:520px;">
+        <div>
+          <label style="font-size:12px; color:#cbd5e1;">新假別名稱</label>
+          <input type="text" id="newLeaveTypeInput" placeholder="例如：特休、病假、事假..." onkeydown="if(event.key==='Enter') addLeaveType()" />
+        </div>
+        <div>
+          <button type="button" class="btn btn-success" onclick="addLeaveType()">＋ 新增假別</button>
+        </div>
+      </div>
+      <table class="admin-table" style="max-width:560px;">
+        <thead>
+          <tr>
+            <th>假別名稱</th>
+            <th style="width:120px;">操作</th>
+          </tr>
+        </thead>
+        <tbody id="leaveTypeTableBody"></tbody>
+      </table>
     </div>
   </div>
 
@@ -660,7 +684,10 @@
         monthQuotas: cfg.monthQuotas && typeof cfg.monthQuotas === "object" ? cfg.monthQuotas : {},
         dayOverrides: cfg.dayOverrides && typeof cfg.dayOverrides === "object" ? cfg.dayOverrides : {},
         defaults: Object.assign({ dayMax: 2, dayWait: 2, nightMax: 2, nightWait: 2 }, cfg.defaults || {}),
-        noticeText: typeof cfg.noticeText === "string" ? cfg.noticeText : ""
+        noticeText: typeof cfg.noticeText === "string" ? cfg.noticeText : "",
+        leaveTypes: Array.isArray(cfg.leaveTypes)
+          ? cfg.leaveTypes.map(x => String(x || "").trim()).filter(Boolean)
+          : DEFAULT_LEAVE_TYPES.slice()
       },
       records: Array.isArray(base.records) ? base.records : []
     };
@@ -885,6 +912,26 @@
   }
 
   const DEFAULT_NOTICE_TEXT = "使用說明：本系統於每月不定時開放填寫次月請休假（依公告），請假順序以填寫順序為主，請假者取消由次一排位遞補";
+  const DEFAULT_LEAVE_TYPES = ["休假", "補休"];
+
+  function getLeaveTypes() {
+    const raw = state && state.config && Array.isArray(state.config.leaveTypes)
+      ? state.config.leaveTypes
+      : DEFAULT_LEAVE_TYPES;
+    const cleaned = [];
+    raw.forEach(item => {
+      const t = String(item || "").trim();
+      if (t && !cleaned.includes(t)) cleaned.push(t);
+    });
+    return cleaned;
+  }
+
+  function resolveDisplayLeaveType(leaveType) {
+    const t = String(leaveType || "").trim();
+    const validTypes = getLeaveTypes();
+    if (!t || !validTypes.includes(t)) return "不明";
+    return t;
+  }
 
   function getNoticeText() {
     const cfgNotice = state.config && typeof state.config.noticeText === "string"
@@ -1043,7 +1090,7 @@
     if (admMonthEl) admMonthEl.textContent = monthText;
     syncMonthQuotaInputs(monthKey);
 
-    const monthIsOpen = state.config.monthOpen[monthKey] !== false;
+    const monthIsOpen = state.config.monthOpen[monthKey] === true;
     const badge = document.getElementById("monthStatusBadge");
     if (badge) {
       badge.textContent = monthIsOpen ? "🟢 本月開放填寫中" : "🔴 本月已關閉填寫（僅供檢視）";
@@ -1059,6 +1106,7 @@
     renderCalendar(year, month);
     if (currentUser && currentUser.isAdmin && isAdminModeActive) {
       renderAdminTables();
+      renderLeaveTypeTable();
       syncAdminLeaveForm(year, month);
     }
   }
@@ -1274,10 +1322,11 @@
         `;
       }
 
+      const displayType = resolveDisplayLeaveType(r.leaveType);
       listHtml += `
         <li class="reg-item ${isMe ? "is-me" : ""} ${isRejected ? "is-rejected" : ""}">
           <div class="reg-row-main">
-            <span>${r.empName} (${r.leaveType})</span>
+            <span>${r.empName} (${displayType})</span>
             <span>${statusBadge}</span>
           </div>
           <div style="display:flex; justify-content:${canAdminOperate ? "space-between" : "flex-start"}; align-items:center; gap:4px;">
@@ -1338,10 +1387,23 @@
   }
 
   function openLeaveModal(dateStr, shift, expectedStatus) {
+    const types = getLeaveTypes();
+    if (!types.length) {
+      alert("目前尚未設定任何可用假別，請聯繫管理者設定。");
+      return;
+    }
     pendingLeave = { date: dateStr, shift };
     const shiftText = shift === "DAY" ? "白班" : "晚班";
     document.getElementById("leaveModalTitle").textContent = `${dateStr} ${shiftText}（預計順位：${expectedStatus}）`;
     document.getElementById("leaveModalDesc").textContent = `申請人：${currentUser.name}（編號：${currentUser.id}），請選擇假別：`;
+    const gridEl = document.querySelector("#leaveModal .choice-grid");
+    if (gridEl) {
+      gridEl.innerHTML = types.map(t => {
+        const safeAttr = t.replace(/'/g, "\\'");
+        const safeText = t.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        return `<button type="button" class="choice-btn" onclick="submitLeaveChoice('${safeAttr}')">${safeText}</button>`;
+      }).join("");
+    }
     document.getElementById("leaveModal").classList.add("show");
   }
 
@@ -1417,7 +1479,8 @@
 
     if (!nextFlags.dayOpen || !nextFlags.nightOpen) {
       const label = (!nextFlags.dayOpen && !nextFlags.nightOpen) ? "全日" : (!nextFlags.dayOpen ? "白班" : "晚班");
-      const inputNote = prompt(`即將關閉 ${dateStr} 的${label}請假填寫。\n請輸入要顯示給大家看的關閉原因備註（若無可直接按確定留空）：`, note);
+      const inputNote = prompt(`即將關閉 ${dateStr} 的${label}請假填寫。
+請輸入要顯示給大家看的關閉原因備註（若無可直接按確定留空）：`, note);
       if (inputNote === null) return;
       note = inputNote.trim();
     }
@@ -1653,6 +1716,19 @@
   }
 
   function syncAdminLeaveForm(year, month) {
+    const typeSel = document.getElementById("admLeaveType");
+    if (typeSel) {
+      const types = getLeaveTypes();
+      const prevType = typeSel.value;
+      if (types.length) {
+        typeSel.innerHTML = types.map(t => `<option value="${t.replace(/"/g, "&quot;")}">${t.replace(/</g, "&lt;")}</option>`).join("");
+        if (prevType && types.includes(prevType)) {
+          typeSel.value = prevType;
+        }
+      } else {
+        typeSel.innerHTML = `<option value="">（無可用假別）</option>`;
+      }
+    }
     const sel = document.getElementById("admLeaveEmpSelect");
     if (!sel) return;
     const prevVal = sel.value;
@@ -1696,6 +1772,7 @@
 
     if (!dateStr) { alert("請先選擇休假日期！"); return; }
     if (!empId) { alert("請先選擇休假人員！"); return; }
+    if (!leaveType) { alert("請先選擇假別或至假別選項設定新增假別！"); return; }
 
     await postServerAction({
       action: "submitLeave",
@@ -1708,6 +1785,70 @@
       adminPassword: currentUser.password
     });
     updateAdminLeaveSlotInfo();
+  }
+
+  function renderLeaveTypeTable() {
+    const tbody = document.getElementById("leaveTypeTableBody");
+    if (!tbody) return;
+    const types = getLeaveTypes();
+    if (!types.length) {
+      tbody.innerHTML = `<tr><td colspan="2" style="color:#94a3b8;">目前無任何假別選項（既有請假若無對應假別將顯示「不明」）</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = types.map((t, idx) => {
+      const safeLabel = t.replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return `
+        <tr>
+          <td>${safeLabel}</td>
+          <td>
+            <button type="button" class="btn btn-sm btn-danger" onclick="deleteLeaveType(${idx})">🗑️ 刪除</button>
+          </td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function addLeaveType() {
+    if (!currentUser || !currentUser.isAdmin) return;
+    const input = document.getElementById("newLeaveTypeInput");
+    const val = (input ? input.value : "").trim();
+    if (!val) {
+      alert("請輸入假別名稱！");
+      return;
+    }
+    const types = getLeaveTypes();
+    if (types.includes(val)) {
+      alert("此假別選項已存在！");
+      return;
+    }
+    types.push(val);
+    state.config.leaveTypes = types;
+    if (input) input.value = "";
+    renderLeaveTypeTable();
+    syncAdminLeaveForm(viewDate.getFullYear(), viewDate.getMonth());
+    await postServerAction({
+      action: "saveConfig",
+      adminPassword: currentUser.password,
+      config: state.config
+    });
+  }
+
+  async function deleteLeaveType(idx) {
+    if (!currentUser || !currentUser.isAdmin) return;
+    const types = getLeaveTypes();
+    const target = types[idx];
+    if (!target) return;
+    if (!confirm(`確定要刪除假別「${target}」嗎？既有請假紀錄若無可用假別將顯示「不明」。`)) return;
+    types.splice(idx, 1);
+    state.config.leaveTypes = types;
+    renderLeaveTypeTable();
+    syncAdminLeaveForm(viewDate.getFullYear(), viewDate.getMonth());
+    renderCalendar(viewDate.getFullYear(), viewDate.getMonth());
+    await postServerAction({
+      action: "saveConfig",
+      adminPassword: currentUser.password,
+      config: state.config
+    });
   }
 
   function recalcLocalSlot(dateStr, shift) {
