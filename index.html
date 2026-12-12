@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>臥龍請假預填統計表 (v4.12)</title>
+  <title>臥龍請假預填統計表 (v4.15)</title>
   <style>
     :root {
       --primary: #2563eb;
@@ -28,8 +28,13 @@
       display: flex; align-items: center; justify-content: center; z-index: 1000; padding: 16px;
     }
     .login-card {
-      background: #fff; padding: 32px 28px; border-radius: 16px; width: 100%; max-width: 400px;
+      position: relative;
+      background: #fff; padding: 32px 28px 36px; border-radius: 16px; width: 100%; max-width: 400px;
       box-shadow: 0 20px 25px -5px rgba(0,0,0,0.3); text-align: center;
+    }
+    .login-version-tag {
+      position: absolute; right: 14px; bottom: 10px;
+      font-size: 12px; color: #64748b; font-weight: 600;
     }
     .login-card h2 { margin: 0 0 8px; color: #0f172a; }
     .login-card p { color: #64748b; font-size: 14px; margin: 0 0 20px; }
@@ -265,6 +270,7 @@
     </div>
     <button class="btn btn-primary" onclick="loginEmployee()">驗證進入系統</button>
     <div id="loginError" style="color:#dc2626; font-size:13px; margin-top:10px;"></div>
+    <span class="login-version-tag">v4.14</span>
   </div>
 </div>
 
@@ -608,7 +614,18 @@
   let pendingLeave = null;
   let editingModalDate = null;
 
+  
+  function syncVersionBadgeFromTitle() {
+    const badge = document.querySelector(".login-version-tag");
+    if (!badge) return;
+    const match = String(document.title || "").match(/\(?(v[0-9A-Za-z._-]+)\)?/i);
+    if (match && match[1]) {
+      badge.textContent = match[1];
+    }
+  }
+
   window.onload = async () => {
+    syncVersionBadgeFromTitle();
     const dEl = document.getElementById("admLeaveDate");
     const sEl = document.getElementById("admLeaveShift");
     if (dEl) dEl.addEventListener("change", updateAdminLeaveSlotInfo);
@@ -1111,7 +1128,7 @@
       let statusControlHtml = "";
       if (canAdminOperate) {
         if (allClosed) {
-          statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🔒 全日已關 (點此開啟)</button>`;
+          statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🔒 全日已關</button>`;
         } else if (!shiftSt.dayOpen) {
           statusControlHtml = `<button type="button" class="day-toggle-btn is-closed" onclick="quickToggleDayOpen('${dateStr}', 'BOTH')">🟡 白關晚開</button>`;
         } else if (!shiftSt.nightOpen) {
