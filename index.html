@@ -325,8 +325,6 @@
             <option value="DAY_ONLY">☀️ 僅開放白天（關閉晚班）</option>
             <option value="NIGHT_ONLY">🌙 僅開放晚上（關閉白班）</option>
             <option value="CLOSED_ALL">🔴 全日關閉（白班＋晚班皆關）</option>
-            <option value="CLOSE_DAY">🟡 關閉白天（保留原晚班狀態）</option>
-            <option value="CLOSE_NIGHT">🟣 關閉晚上（保留原白班狀態）</option>
           </select>
         </div>
         <div>
@@ -507,8 +505,6 @@
         <option value="DAY_ONLY">☀️ 僅開放白天（關閉晚班）</option>
         <option value="NIGHT_ONLY">🌙 僅開放晚上（關閉白班）</option>
         <option value="CLOSED_ALL">🔴 全日關閉（白班＋晚班皆關）</option>
-        <option value="CLOSE_DAY">🟡 關閉白天（保留原晚班狀態）</option>
-        <option value="CLOSE_NIGHT">🟣 關閉晚上（保留原白班狀態）</option>
       </select>
     </div>
     <div class="input-group">
@@ -569,7 +565,7 @@
 
 <script>
   // ★ 已更新為最新部署的 Google Apps Script 網頁應用程式網址
-  const GAS_URL = "https://script.google.com/macros/s/AKfycbw9XRMqL1tqyL-5Uf8zRffokHniXIyUG9a9BbVHkaI9HCS1RgbiWbmlfe4CKeBdcMQ/exec";
+  const GAS_URL = "https://script.google.com/macros/s/AKfycbyrrBz0L3TJU4u9nm4iVNs1e9_ZOPE4OAjXQMXBJ3DqB145ipaC9lFshi68y5j4qCH8/exec";
 
   // 全域狀態
   let state = {
@@ -891,14 +887,11 @@
   }
 
   function applyOpenModeToFlags(mode, dateStr) {
-    const cur = getDayShiftOpenState(dateStr);
     if (mode === "true" || mode === "BOTH") return { dayOpen: true, nightOpen: true };
     if (mode === "false" || mode === "CLOSED_ALL") return { dayOpen: false, nightOpen: false };
     if (mode === "DAY_ONLY") return { dayOpen: true, nightOpen: false };
     if (mode === "NIGHT_ONLY") return { dayOpen: false, nightOpen: true };
-    if (mode === "CLOSE_DAY") return { dayOpen: false, nightOpen: cur.nightOpen };
-    if (mode === "CLOSE_NIGHT") return { dayOpen: cur.dayOpen, nightOpen: false };
-    return cur;
+    return getDayShiftOpenState(dateStr);
   }
 
   // 渲染整體畫面
@@ -1145,11 +1138,19 @@
   async function setLeaveReviewStatus(dateStr, shift, empId, reviewStatus) {
     if (!currentAdmin) return;
     document.querySelectorAll(".review-menu").forEach(m => m.classList.remove("open"));
+    const targetDate = normalizeDateKey(dateStr);
+    const targetShift = String(shift || "").trim();
+    const targetId = String(empId || "").trim();
+    const matched = state.records.find(
+      r => normalizeDateKey(r.date) === targetDate
+        && String(r.shift || "").trim() === targetShift
+        && String(r.empId || "").trim() === targetId
+    );
     await postServerAction({
       action: "reviewLeave",
-      date: dateStr,
-      shift,
-      targetEmpId: empId,
+      date: matched ? normalizeDateKey(matched.date) : targetDate,
+      shift: matched ? String(matched.shift || "").trim() : targetShift,
+      targetEmpId: matched ? String(matched.empId || "").trim() : targetId,
       reviewStatus,
       adminPassword: currentAdmin.password
     });
@@ -1175,14 +1176,54 @@
     });
   }
 
-  async function cancelMyLeave(dateStr, shift) {
+  function normalizeDateKey(d) {
+    if (!d) return "";
+    if (d instanceof Date && !isNaN(d.getTime())) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, "0");
+      const day = String(d.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+    const s = String(d).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const dt = new Date(s);
+    if (!isNaN(dt.getTime())) {
+      const y = dt.getFullYear();
+      const m = String(dt.getMonth() + 1).padStart(2, "0");
+      const day = String(dt.getDate()).padStart(2, "0");
+      return `${y}-${m}-${day}`;
+    }
+    return s.substring(0, 10);
+  }
+
+  async function cancelMyLeave(dateStr, shift, overrideEmpId = null) {
     if (!confirm(`確定要取消 ${dateStr} 的請假登記嗎？取消後將由次一排位自動遞補。`)) return;
-    await postServerAction({
+    const targetId = String(overrideEmpId || (currentUser && currentUser.id) || "").trim();
+    const targetDate = normalizeDateKey(dateStr);
+    const targetShift = String(shift || "").trim();
+    const matched = state.records.find(
+      r => normalizeDateKey(r.date) === targetDate
+        && String(r.shift || "").trim() === targetShift
+        && String(r.empId || "").trim() === targetId
+        && String(r.reviewStatus || "PENDING").trim() !== "REJECTED"
+    ) || state.records.find(
+      r => normalizeDateKey(r.date) === targetDate
+        && String(r.shift || "").trim() === targetShift
+        && String(r.empId || "").trim() === targetId
+    );
+    const actualEmpId = matched ? String(matched.empId).trim() : targetId;
+    const actualDate = matched ? normalizeDateKey(matched.date) : targetDate;
+    const actualShift = matched ? String(matched.shift).trim() : targetShift;
+    const payload = {
       action: "cancelLeave",
-      date: dateStr,
-      shift,
-      targetEmpId: currentUser.id
-    });
+      date: actualDate,
+      shift: actualShift,
+      targetEmpId: actualEmpId
+    };
+    if (currentAdmin && currentAdmin.password) {
+      payload.adminPassword = currentAdmin.password;
+    }
+    await postServerAction(payload);
   }
 
   async function quickToggleDayOpen(dateStr, targetMode) {
